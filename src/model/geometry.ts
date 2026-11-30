@@ -318,14 +318,66 @@ export interface WallPiece {
 
 // Split a wall into solid boxes around its openings. Walls are extended by
 // half their thickness at both ends so corners close up.
-export function wallPieces(wall: Wall, openings: Opening[], wallHeight: number): { solid: WallPiece[]; glass: WallPiece[] } {
+// How far a wall's solid runs past its start and end points (cm; negative
+// stops short), so that walls meeting at a point never fill the same space
+// with faces in the same plane (two materials there flicker in 3D):
+// - a wall ending against another (a T) stops at that wall's face;
+// - two walls continuing each other in a line meet flush at the point;
+// - at a square corner the wall listed first runs on to the outside corner
+//   and the other stops at its inner face;
+// - a free end, or a corner at another angle, runs on half the thickness.
+export function wallEnds(wall: Wall, walls: Wall[]): [number, number] {
+  const half = wall.thickness / 2;
+  const length = wallLength(wall);
+  if (length < 1) return [half, half];
+  const dir: Vec = [(wall.to[0] - wall.from[0]) / length, (wall.to[1] - wall.from[1]) / length];
+  const near = (a: Vec, b: Vec) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.5;
+  const index = (w: Wall) => walls.indexOf(w);
+  const end = (p: Vec): number => {
+    let through: Wall | undefined;
+    let continues = false;
+    const corners: Wall[] = [];
+    let square = true;
+    for (const u of walls) {
+      if (u === wall || u.id === wall.id) continue;
+      const ul = wallLength(u);
+      if (ul < 1) continue;
+      const ud: Vec = [(u.to[0] - u.from[0]) / ul, (u.to[1] - u.from[1]) / ul];
+      const t = ((p[0] - u.from[0]) * ud[0] + (p[1] - u.from[1]) * ud[1]) / ul;
+      const off = Math.abs((p[0] - u.from[0]) * ud[1] - (p[1] - u.from[1]) * ud[0]);
+      if (off > 0.5 || t < -0.5 / ul || t > 1 + 0.5 / ul) continue;
+      const cross = Math.abs(dir[0] * ud[1] - dir[1] * ud[0]);
+      const atEnd = near(p, u.from) || near(p, u.to);
+      if (cross < 0.02) {
+        if (atEnd) continues = true;
+      } else if (!atEnd) {
+        through = through ?? u;
+      } else {
+        corners.push(u);
+        if (cross < 0.999) square = false;
+      }
+    }
+    if (through) return Math.abs(dir[0] * (through.to[1] - through.from[1]) - dir[1] * (through.to[0] - through.from[0])) / wallLength(through) > 0.999 ? -through.thickness / 2 : half;
+    if (continues) return 0;
+    if (!corners.length || !square) return half;
+    // Two of the walls ending here continue each other: this one meets them
+    // like a T.
+    const line = corners.find((a) => corners.some((b) => b !== a && Math.abs((a.to[0] - a.from[0]) * (b.to[1] - b.from[1]) - (a.to[1] - a.from[1]) * (b.to[0] - b.from[0])) < 0.02 * wallLength(a) * wallLength(b)));
+    if (line) return -line.thickness / 2;
+    const owner = [wall, ...corners].reduce((a, b) => (index(b) < index(a) ? b : a));
+    return owner === wall ? Math.max(...corners.map((u) => u.thickness / 2)) : -owner.thickness / 2;
+  };
+  return [end(wall.from), end(wall.to)];
+}
+
+export function wallPieces(wall: Wall, openings: Opening[], wallHeight: number, ends?: [number, number]): { solid: WallPiece[]; glass: WallPiece[] } {
   const length = wallLength(wall);
   const height = wall.height ?? wallHeight;
-  const ext = wall.thickness / 2;
+  const [startExt, endExt] = ends ?? [wall.thickness / 2, wall.thickness / 2];
   const sorted = [...openings].sort((a, b) => a.offset - b.offset);
   const solid: WallPiece[] = [];
   const glass: WallPiece[] = [];
-  let cursor = -ext;
+  let cursor = -startExt;
   for (const o of sorted) {
     const start = o.offset;
     const end = o.offset + o.width;
@@ -335,7 +387,7 @@ export function wallPieces(wall: Wall, openings: Opening[], wallHeight: number):
     if (o.type === "window") glass.push({ start, end, bottom: o.sill, top: o.sill + o.height });
     cursor = Math.max(cursor, end);
   }
-  if (length + ext > cursor) solid.push({ start: cursor, end: length + ext, bottom: 0, top: height });
+  if (length + endExt > cursor) solid.push({ start: cursor, end: length + endExt, bottom: 0, top: height });
   return { solid, glass };
 }
 

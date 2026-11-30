@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import { finishRects, floorMaterial, sideVector } from "../model/finishes";
-import { pointOnWall, wallLength, wallPieces, type WallPiece } from "../model/geometry";
+import { pointInPolygon, pointOnWall, wallEnds, wallLength, wallPieces, type WallPiece } from "../model/geometry";
 import { isLowest, levelById, levelShell, levelsOf, stairsArriving } from "../model/levels";
 import type { Finish, Opening, Room, Shell, Stair, Wall } from "../model/schema";
 import { cutOut } from "../model/polygonClip";
@@ -26,17 +26,61 @@ function cut(pieces: WallPiece[], wallsCut: boolean): WallPiece[] {
   return pieces.filter((p) => p.bottom < CUT_HEIGHT).map((p) => ({ ...p, top: Math.min(p.top, CUT_HEIGHT) }));
 }
 
+// Which side of a wall is outdoors: 1 its right (where its normal points),
+// -1 its left, 0 neither (an inside wall, or no rooms to tell by).
+function outsideOf(wall: Wall, rooms: Room[]): -1 | 0 | 1 {
+  const len = wallLength(wall);
+  if (!rooms.length || len < 1) return 0;
+  const indoors = (side: number) =>
+    [0.25, 0.5, 0.75].some((t) => rooms.some((r) => pointInPolygon(pointOnWall(wall, len * t, side * (wall.thickness / 2 + 15)), r.polygon)));
+  const [right, left] = [indoors(1), indoors(-1)];
+  return right === left ? 0 : right ? -1 : 1;
+}
+
+// Box UVs in metres on every face (three.js gives each face 0–1), so
+// textures on walls keep their real size.
+function metricBox(w: number, h: number, d: number): THREE.BoxGeometry {
+  const g = new THREE.BoxGeometry(w, h, d);
+  const pos = g.attributes.position;
+  const nor = g.attributes.normal;
+  const uv = g.attributes.uv as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) {
+    const [x, y, z] = [pos.getX(i), pos.getY(i), pos.getZ(i)];
+    const [nx, ny] = [Math.abs(nor.getX(i)), Math.abs(nor.getY(i))];
+    if (nx > 0.5) uv.setXY(i, z, y);
+    else if (ny > 0.5) uv.setXY(i, x, z);
+    else uv.setXY(i, x, y);
+  }
+  return g;
+}
+
+function MetricBox({ args }: { args: [number, number, number] }) {
+  const [w, h, d] = args;
+  const geometry = useMemo(() => metricBox(w, h, d), [w, h, d]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
+  return <primitive object={geometry} attach="geometry" />;
+}
+
+// The plinth: a darker, harder-wearing band at the foot of outside walls on
+// the ground floor, a little proud of the plaster.
+const PLINTH = new THREE.MeshStandardMaterial({ color: "#8e877d", roughness: 0.9 });
+const PLINTH_HEIGHT = 40;
+const PLINTH_PROUD = 2;
+
 // `active`: on the level being viewed (only its walls are cut). `slab`: the
 // floor under an upper level; the wall reaches down through it, so outer
-// walls run on from the level below.
-function WallView({ wall, openings, shell, active, slab }: { wall: Wall; openings: Opening[]; shell: Shell; active: boolean; slab: number }) {
+// walls run on from the level below. `outside`: which side is outdoors.
+// `onGround`: a house's level on the garden (it gets the plinth; a flat has
+// no plot, and no plinth).
+function WallView({ wall, openings, shell, active, slab, outside, onGround }: { wall: Wall; openings: Opening[]; shell: Shell; active: boolean; slab: number; outside: -1 | 0 | 1; onGround: boolean }) {
   const material = useMaterials();
   const plan = useOdaja((s) => s.viewMode === "plan");
   const walk = useOdaja((s) => s.viewMode === "walk");
   // Walls are cut low while editing a shape, so they don't hide it.
   const cutOn = useOdaja((s) => s.wallsCut || s.editingObjectId !== null);
   const wallsCut = active && ((cutOn && !walk) || plan);
-  const { solid, glass } = wallPieces(wall, openings, shell.wallHeight);
+  const ends = useMemo(() => wallEnds(wall, shell.walls), [wall, shell.walls]);
+  const { solid, glass } = wallPieces(wall, openings, shell.wallHeight, ends);
   const angle = Math.atan2(wall.to[1] - wall.from[1], wall.to[0] - wall.from[0]);
   const dir: [number, number] = [Math.cos(angle), Math.sin(angle)];
 
@@ -56,17 +100,32 @@ function WallView({ wall, openings, shell, active, slab }: { wall: Wall; opening
         const b = box(p, wall.thickness);
         return (
           <mesh key={i} position={b.position} rotation={[0, -angle, 0]} castShadow receiveShadow material={plan ? (p.sill ? planMaterials.glazing : planMaterials.wall) : material(wall.material ?? "wall")}>
-            <boxGeometry args={b.args} />
+            {plan ? <boxGeometry args={b.args} /> : <MetricBox args={b.args} />}
           </mesh>
         );
       })}
+      {!plan && outside !== 0 && onGround &&
+        solid.filter((p) => p.bottom <= 0).map((p, i) => {
+          const len = wallLength(wall);
+          // At the ends it runs on to the outside corner and round the next
+          // wall's plinth (a wall stopping at another's inner face too).
+          const start = p.start <= -ends[0] + 0.5 ? Math.min(p.start, -wall.thickness / 2) - PLINTH_PROUD : p.start;
+          const end = p.end >= len + ends[1] - 0.5 ? Math.max(p.end, len + wall.thickness / 2) + PLINTH_PROUD : p.end;
+          const top = Math.min(PLINTH_HEIGHT, p.top, wallsCut ? CUT_HEIGHT : Infinity);
+          const mid = pointOnWall(wall, (start + end) / 2, outside * (wall.thickness / 2 + PLINTH_PROUD / 2 - 0.5));
+          return (
+            <mesh key={`p${i}`} position={[M(mid[0]), M(top - 6) / 2, M(mid[1])]} rotation={[0, -angle, 0]} castShadow receiveShadow material={PLINTH}>
+              <MetricBox args={[M(end - start), M(top + 6), M(PLINTH_PROUD + 1)]} />
+            </mesh>
+          );
+        })}
       {slab > 0 && !plan && (
-        <mesh position={box({ start: 0, end: wallLength(wall), bottom: -slab, top: 0 }, wall.thickness).position} rotation={[0, -angle, 0]} castShadow receiveShadow material={material(wall.material ?? "wall")}>
-          <boxGeometry args={[M(wallLength(wall)), M(slab), M(wall.thickness)]} />
+        <mesh position={box({ start: -ends[0], end: wallLength(wall) + ends[1], bottom: -slab, top: 0 }, wall.thickness).position} rotation={[0, -angle, 0]} castShadow receiveShadow material={material(wall.material ?? "wall")}>
+          <boxGeometry args={[M(wallLength(wall) + ends[0] + ends[1]), M(slab), M(wall.thickness)]} />
         </mesh>
       )}
       {/* The plan shows windows as a glass line; other views get full joinery. */}
-      {!plan && <JoineryView wall={wall} openings={openings} clip={wallsCut ? CUT_HEIGHT : Infinity} />}
+      {!plan && <JoineryView wall={wall} openings={openings} clip={wallsCut ? CUT_HEIGHT : Infinity} outside={outside} />}
       {plan && cut(glass, wallsCut).map((p, i) => {
         const b = box(p, 2);
         return (
@@ -307,7 +366,8 @@ function Guard({ from, to }: { from: Vec; to: Vec }) {
 }
 
 // `arriving`: stairs from below coming up through this level's floor.
-function LevelView({ shell, active, slab, arriving }: { shell: Shell; active: boolean; slab: number; arriving: { stair: Stair; rise: number }[] }) {
+// `ground`: where the garden is, cm from this level's floor.
+function LevelView({ shell, active, slab, arriving, ground }: { shell: Shell; active: boolean; slab: number; arriving: { stair: Stair; rise: number }[]; ground: number }) {
   const openings = useMemo(() => arriving.map((a) => stairOutline(a.stair)), [arriving]);
   const guards = useMemo(() => arriving.flatMap((a) => stairGuards(a.stair, a.rise)), [arriving]);
   const walk = useOdaja((s) => s.viewMode === "walk");
@@ -316,6 +376,7 @@ function LevelView({ shell, active, slab, arriving }: { shell: Shell; active: bo
   const finishes = useOdaja((s) => s.scene?.finishes);
   const clip = active && (plan || (wallsCut && !walk)) ? CUT_HEIGHT : Infinity;
   const stairsUp = useMemo(() => shell.stairs.map(stairOutline), [shell.stairs]);
+  const outsides = useMemo(() => new Map(shell.walls.map((w) => [w.id, outsideOf(w, shell.rooms)])), [shell.walls, shell.rooms]);
   // Roofs: not on the plan, nor over the viewed level when its walls are cut
   // or roofs are switched off; always when walking.
   const roofsOn = useOdaja((s) => s.showRoofs);
@@ -332,9 +393,9 @@ function LevelView({ shell, active, slab, arriving }: { shell: Shell; active: bo
       {!plan && guards.map(([a, b], i) => <Guard key={i} from={a} to={b} />)}
       {/* Only the first level's view has the garden. */}
       <SiteView shell={shell} />
-      {showRoofs && shell.roofs.map((roof) => <RoofView key={roof.id} roof={roof} base={shell.wallHeight} walls={shell.walls} />)}
+      {showRoofs && shell.roofs.map((roof) => <RoofView key={roof.id} roof={roof} base={shell.wallHeight} walls={shell.walls} ground={ground} />)}
       {shell.walls.map((wall) => (
-        <WallView key={wall.id} wall={wall} shell={shell} openings={shell.openings.filter((o) => o.wall === wall.id)} active={active} slab={slab} />
+        <WallView key={wall.id} wall={wall} shell={shell} openings={shell.openings.filter((o) => o.wall === wall.id)} active={active} slab={slab} outside={outsides.get(wall.id) ?? 0} onGround={ground === 0 && Boolean(shell.plot)} />
       ))}
       {!plan && finishes?.filter((f) => f.surface === "wall").map((f) => <WallFinish key={f.id} finish={f} shell={shell} clip={clip} />)}
     </>
@@ -353,6 +414,7 @@ export function ShellView() {
   const shown = useMemo(() => {
     if (!whole) return [];
     const active = levelById(whole, levelId);
+    const lowest = Math.min(...levelsOf(whole).map((l) => l.elevation));
     return levelsOf(whole)
       .filter((l) => (plan ? l.id === active.id : walk || l.elevation <= active.elevation))
       .map((l) => ({
@@ -362,13 +424,14 @@ export function ShellView() {
         active: l.id === active.id,
         slab: isLowest(whole, l) ? 0 : l.slab,
         arriving: stairsArriving(whole, l.id),
+        ground: lowest - l.elevation,
       }));
   }, [whole, levelId, plan, walk]);
   return (
     <group userData={{ compileFirst: true }}>
       {shown.map((l) => (
         <group key={l.id} position={[0, M(l.offset), 0]}>
-          <LevelView shell={l.shell} active={l.active} slab={l.slab} arriving={l.arriving} />
+          <LevelView shell={l.shell} active={l.active} slab={l.slab} arriving={l.arriving} ground={l.ground} />
         </group>
       ))}
     </group>

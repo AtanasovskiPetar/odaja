@@ -23,6 +23,7 @@ import { PlanOverlay } from "./PlanOverlay";
 import { ScenesSection } from "./ScenesSection";
 import { STAIR_NAMES } from "./StructureInspector";
 import { useDrawTools } from "./drawTools";
+import { PresentTools } from "./PresentTools";
 import { AREA_LOOK, FENCE_LOOK } from "../model/site";
 import { AREA_KINDS, FENCE_STYLES, ROOF_TYPES } from "../model/schema";
 import { ROOF_LOOK } from "../model/roofs";
@@ -1006,11 +1007,14 @@ export function App() {
         <Viewport />
         <PreparingIndicator />
         {presenting ? (
-          <button className="presentation-exit" onClick={() => useOdaja.getState().setPresenting(false)} title="Exit presentation (Esc)" aria-keyshortcuts="Escape">
-            <IconClose size={15} />
-            Exit presentation
-            <kbd>Esc</kbd>
-          </button>
+          <>
+            <PresentTools />
+            <button className="presentation-exit" onClick={() => useOdaja.getState().setPresenting(false)} title="Exit presentation (Esc)" aria-keyshortcuts="Escape">
+              <IconClose size={15} />
+              Exit presentation
+              <kbd>Esc</kbd>
+            </button>
+          </>
         ) : (
           <>
         <PlanOverlay />

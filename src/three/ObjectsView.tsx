@@ -5,7 +5,7 @@ import { useFrame, type ThreeEvent } from "@react-three/fiber";
 import { objectLights, type Light, type Part, type SceneObject } from "../model/schema";
 import { moveObject, setObjectProps } from "../model/operations";
 import { snapToWall } from "../model/attach";
-import { roomAt } from "../model/geometry";
+import { pointInPolygon, roomAt } from "../model/geometry";
 import { levelById, levelOf, levelsOf } from "../model/levels";
 import { M, planToWorld, rotationToWorld, round, worldToPlan } from "../model/units";
 import { selectSoon } from "./WalkControls";
@@ -13,6 +13,7 @@ import { useOdaja } from "../store";
 import { sceneTheme } from "./theme";
 import { useMaterials } from "./materials";
 import { partGeometry, partTransform } from "./partGeometry";
+import { coreMaterial, crownGeometry, isFoliage, leafMaterial, seedOf } from "./foliage";
 import { ModelView } from "./ModelView";
 import { kelvinColor, LampLight, LightHelper } from "./LampLight";
 import { useLamps } from "../ui/lampState";
@@ -31,15 +32,7 @@ export const gizmo = { lastUsed: 0 };
 // Furniture is shown faded while editing walls.
 const GHOST = new THREE.MeshBasicMaterial({ color: "#b9b2a6", transparent: true, opacity: 0.35, depthWrite: false });
 
-export function PartMesh({
-  part,
-  ghost,
-  material: override,
-  onClick,
-  userData,
-  glow,
-  castShadow = true,
-}: {
+type PartMeshProps = {
   part: Part;
   ghost: boolean;
   material?: THREE.Material;
@@ -47,7 +40,39 @@ export function PartMesh({
   userData?: Record<string, unknown>;
   glow?: { color: THREE.Color; at: Light["at"] } | null;
   castShadow?: boolean;
-}) {
+};
+
+export function PartMesh(props: PartMeshProps) {
+  // Crowns of trees and shrubs are drawn as foliage, except as ghosts or
+  // with a material forced on them (selection, the shape editor).
+  return isFoliage(props.part) && !props.ghost && !props.material ? <FoliagePart {...props} /> : <PlainPartMesh {...props} />;
+}
+
+function FoliagePart({ part, onClick, userData, castShadow = true }: PartMeshProps) {
+  const material = useMaterials();
+  const color = `#${material(part.material, part.color).color.getHexString()}`;
+  const radius = part.shape === "sphere" ? part.radius : 50;
+  const [px, py, pz] = part.at;
+  const geometry = useMemo(() => crownGeometry(M(radius), seedOf(px, py, pz, radius)), [radius, px, py, pz]);
+  useEffect(() => () => [geometry.core, geometry.cards].forEach((g) => g.dispose()), [geometry]);
+  const { position, rotationY } = partTransform(part);
+  return (
+    <group position={position} rotation={[0, rotationY, 0]} onClick={onClick} userData={userData}>
+      <mesh geometry={geometry.core} material={coreMaterial(color)} castShadow={castShadow} receiveShadow />
+      <mesh geometry={geometry.cards} material={leafMaterial(color)} castShadow={castShadow} receiveShadow />
+    </group>
+  );
+}
+
+function PlainPartMesh({
+  part,
+  ghost,
+  material: override,
+  onClick,
+  userData,
+  glow,
+  castShadow = true,
+}: PartMeshProps) {
   const material = useMaterials();
   const base = override ?? (ghost ? GHOST : material(part.material, part.color));
   const [px, py, pz] = part.at;
@@ -161,8 +186,8 @@ function SelectionBox({ target }: { target: THREE.Object3D }) {
 }
 
 // `inert`: furniture on a level below the one being viewed, drawn but not
-// selectable.
-function ObjectView({ object, ghost, inert = false }: { object: SceneObject; ghost: boolean; inert?: boolean }) {
+// selectable. `outdoor`: an inert object outside every room (garden lights).
+function ObjectView({ object, ghost, inert = false, outdoor = false }: { object: SceneObject; ghost: boolean; inert?: boolean; outdoor?: boolean }) {
   const selected = useOdaja((s) => s.selectedId === object.id);
   const presenting = useOdaja((s) => s.presenting);
   const gizmoMode = useOdaja((s) => (s.selectedId === object.id ? s.objectGizmo : "move"));
@@ -189,10 +214,10 @@ function ObjectView({ object, ghost, inert = false }: { object: SceneObject; gho
     );
   }, [allLights, lightPreview]);
   const activeLight = effectiveLights[activeLightIndex] ?? null;
-  const litLights = useMemo(
-    () => (lampsOn && !plan && !ghost && !inert ? effectiveLights.filter((l) => l.on) : []),
-    [lampsOn, plan, ghost, inert, effectiveLights],
-  );
+  const shining = useMemo(() => (lampsOn && !plan && !ghost ? effectiveLights.filter((l) => l.on) : []), [lampsOn, plan, ghost, effectiveLights]);
+  // Lamps indoors on other levels stay dark (their light would come through
+  // the open level's floor); garden lamps light from any level.
+  const litLights = !inert || outdoor ? shining : [];
   const firstLit = litLights[0] ?? null;
   const lightKelvin = firstLit?.kelvin ?? null;
   const lx = firstLit?.at[0] ?? 0;
@@ -408,13 +433,17 @@ function OtherLevelObjects() {
   const plan = useOdaja((s) => s.viewMode === "plan");
   const walk = useOdaja((s) => s.viewMode === "walk");
   if (!whole || !scene || plan || !whole.levels.length) return null;
+  const indoors = (o: SceneObject, level: string) =>
+    Boolean(o.room) || whole.rooms.some((r) => levelOf(r, whole) === level && pointInPolygon(o.position, r.polygon));
   const active = levelById(whole, levelId);
   const below = levelsOf(whole).filter((l) => l.id !== active.id && (walk || l.elevation <= active.elevation));
   return (
     <>
       {below.map((l) => (
         <group key={l.id} position={[0, M(l.elevation - active.elevation), 0]}>
-          {scene.objects.filter((o) => levelOf(o, whole) === l.id).map((o) => <ObjectView key={o.id} object={o} ghost={false} inert />)}
+          {scene.objects.filter((o) => levelOf(o, whole) === l.id).map((o) => (
+            <ObjectView key={o.id} object={o} ghost={false} inert outdoor={!indoors(o, l.id)} />
+          ))}
         </group>
       ))}
     </>
