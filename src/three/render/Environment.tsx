@@ -86,9 +86,11 @@ export function Environment() {
     zenith.lerp(new THREE.Color("#527caa"), sunset * 0.65 * (1 - night));
     // With land around the house, the sky under the horizon is the haze the
     // land fades into; the fog is the same colour as it ends up on screen.
+    // A flat stands on a light floor, like a studio backdrop (dimmer with
+    // the app's dark theme, and at night).
     const ground = hasPlot
       ? horizon.clone().lerp(new THREE.Color("#8f9a7c"), 0.25)
-      : new THREE.Color("#898d80").multiplyScalar(THREE.MathUtils.lerp(0.65, 0.035, night));
+      : new THREE.Color(dark ? "#898d80" : "#d9d5cd").multiplyScalar(THREE.MathUtils.lerp(dark ? 0.65 : 0.9, 0.035, night));
     if (scene.fog instanceof THREE.FogExp2) {
       scene.fog.color.copy(toneMapped(horizon.clone().lerp(ground, 0.5), exposure));
       scene.fog.density = plan ? 0 : HAZE;
