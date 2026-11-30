@@ -6,8 +6,8 @@ import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { boundsOf, shellBounds } from "../model/geometry";
 import { levelById, levelsOf } from "../model/levels";
 import { roofRise, roofThickness } from "../model/roofs";
-import { fenceHeight, siteBounds } from "../model/site";
-import type { Shell, Underlay } from "../model/schema";
+import { siteBounds } from "../model/site";
+import type { Underlay } from "../model/schema";
 import { pixelToPlan } from "../model/underlay";
 
 const underlayBounds = (u: Underlay) =>
@@ -16,7 +16,6 @@ import { M } from "../model/units";
 import { useOdaja } from "../store";
 import { useLamps } from "../ui/lampState";
 import { useSun } from "../ui/sunState";
-import { usePhoto } from "../ui/photoState";
 import { gizmo, ObjectsView } from "./ObjectsView";
 import { viewport } from "./capture";
 import { planCamera } from "./planCamera";
@@ -34,90 +33,6 @@ import { WalkControls } from "./WalkControls";
 
 // Room around the flat in plan view for the dimension lines, in metres.
 const PLAN_MARGIN = 2.2;
-
-// The ground under the viewed level and the top of the house (roofs
-// included), in metres in the 3D view, for framing it.
-function heights(shell: Shell | null, level: string): { ground: number; top: number } {
-  if (!shell) return { ground: 0, top: 3 };
-  const ground = -M(levelById(shell, level).elevation);
-  const wallTop = (levelId: string | undefined) => {
-    const l = levelById(shell, levelId);
-    return l.elevation + (l.height ?? shell.wallHeight);
-  };
-  const top = Math.max(
-    ...levelsOf(shell).map((l) => wallTop(l.id)),
-    ...shell.roofs.map((r) => wallTop(r.level) + roofRise(r) + roofThickness(r)),
-  );
-  return { ground, top: ground + M(top) };
-}
-
-// Eye height of the photo camera above the garden, metres (raised to see
-// over fences).
-const PHOTO_EYE = 1.7;
-
-// The photo camera (ui/photoState.ts): at eye level, looking level, the
-// picture shifted up or down (a view offset, like a shift lens) to take in the
-// house from the ground to the roof's ridge. Orbiting keeps it level.
-function PhotoCamera({ on }: { on: boolean }) {
-  const presenting = useOdaja((s) => s.presenting);
-  const camera = useThree((s) => s.camera);
-  const controls = useThree((s) => s.controls) as OrbitControlsImpl | null;
-  const invalidate = useThree((s) => s.invalidate);
-  const frame = useRef<{ ground: number; top: number; eye: number } | null>(null);
-
-  useEffect(() => {
-    if (!presenting) usePhoto.getState().setPhoto(false);
-  }, [presenting]);
-
-  useEffect(() => {
-    if (!on || !controls || !(camera instanceof THREE.PerspectiveCamera)) return;
-    const state = useOdaja.getState();
-    const shell = state.wholeShell ?? state.shell;
-    const b = shell ? shellBounds(shell) : null;
-    if (!b) return;
-    const { ground, top } = heights(shell, state.level);
-    // A little above the garden's fences and hedges, so one close by
-    // doesn't hide the house.
-    const fences = shell?.fences.map((f) => M(fenceHeight(f))) ?? [];
-    const eye = ground + Math.min(2.6, Math.max(PHOTO_EYE, ...fences.map((h) => h + 0.5)));
-    frame.current = { ground, top, eye };
-    const target = new THREE.Vector3(M((b.minX + b.maxX) / 2), eye, M((b.minY + b.maxY) / 2));
-    // Keep the direction it's looked at from.
-    const dir = camera.position.clone().sub(controls.target).setY(0);
-    if (dir.lengthSq() < 1e-6) dir.set(0.65, 0, 1);
-    dir.normalize();
-    const radius = Math.hypot(M(b.maxX - b.minX), M(b.maxY - b.minY)) / 2;
-    const tanV = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-    const tanH = tanV * camera.aspect;
-    const distance = Math.max(radius / (tanH * 0.85) + radius, (top - ground) / (2 * tanV * 0.8) + radius);
-    controls.target.copy(target);
-    camera.position.copy(target).addScaledVector(dir, distance);
-    controls.update();
-    invalidate();
-    return () => {
-      frame.current = null;
-      camera.clearViewOffset();
-      // Back to the usual view of the whole house.
-      useOdaja.setState((s) => ({ frameRequest: s.frameRequest + 1 }));
-      invalidate();
-    };
-  }, [on, controls, camera, invalidate]);
-
-  // The shift follows the distance (zooming in or out).
-  useFrame(({ size }) => {
-    const f = frame.current;
-    if (!on || !f || !controls || !(camera instanceof THREE.PerspectiveCamera)) return;
-    const distance = Math.hypot(camera.position.x - controls.target.x, camera.position.z - controls.target.z);
-    const tanV = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-    const centre = ((f.ground + f.top) / 2 - f.eye) / (distance * tanV);
-    const offsetY = Math.round((-centre * size.height) / 2);
-    const view = camera.view;
-    if (!view || view.offsetY !== offsetY || view.fullWidth !== size.width || view.fullHeight !== size.height) {
-      camera.setViewOffset(size.width, size.height, 0, offsetY, size.width, size.height);
-    }
-  });
-  return null;
-}
 
 function CameraRig() {
   const viewMode = useOdaja((s) => s.viewMode);
@@ -174,7 +89,14 @@ function CameraRig() {
     } else if (presenting && viewMode === "3d" && camera instanceof THREE.PerspectiveCamera) {
       // Fit all building corners, including upper storeys and the roof, with
       // a little landscape. This runs on entry, not during orbit or resizing.
-      const { ground, top } = heights(framingShell, state.level);
+      const ground = framingShell ? -M(levelById(framingShell, state.level).elevation) : 0;
+      const top = framingShell ? Math.max(
+        ...levelsOf(framingShell).map((l) => ground + M(l.elevation + (l.height ?? framingShell.wallHeight))),
+        ...framingShell.roofs.map((r) => {
+          const l = levelById(framingShell, r.level);
+          return ground + M(l.elevation + (l.height ?? framingShell.wallHeight) + roofRise(r) + roofThickness(r));
+        }),
+      ) : 3;
       const target = new THREE.Vector3(cx, ground + 1.2, cz);
       const direction = new THREE.Vector3(0.65, 0.38, 1).normalize();
       const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), direction).normalize();
@@ -311,7 +233,6 @@ export function Viewport() {
   // A plot is the ground instead (the grid would show through a pool).
   const ground = useOdaja((s) => (s.wholeShell ? -M(levelById(s.wholeShell, s.level).elevation) : 0));
   const hasPlot = useOdaja((s) => Boolean(s.wholeShell?.plot));
-  const photo = usePhoto((s) => s.photo) && presenting && !plan && !walk;
   return (
     <Canvas frameloop={walk || sunPlaying ? "always" : "demand"} shadows="percentage" dpr={[1, 1.5]} onPointerMissed={() => {
         if (performance.now() - gizmo.lastUsed < 300) return;
@@ -340,10 +261,8 @@ export function Viewport() {
         makeDefault
         enabled={presenting || (!structure && !walk)}
         enableRotate={!plan}
-        enablePan={!photo}
         zoomSpeed={plan ? 2 : 1}
-        minPolarAngle={photo ? Math.PI / 2 : 0}
-        maxPolarAngle={photo ? Math.PI / 2 : Math.PI / 2 - 0.05}
+        maxPolarAngle={Math.PI / 2 - 0.05}
         mouseButtons={
           plan
             ? { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN }
@@ -351,7 +270,6 @@ export function Viewport() {
         }
       />
       <CameraRig />
-      <PhotoCamera on={photo} />
       <RegisterViewport />
       {plan && <PlanViewSync />}
     </Canvas>
