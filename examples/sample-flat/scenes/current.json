@@ -735,23 +735,6 @@
       "room": "room-1"
     },
     {
-      "id": "balcony-potted-plant-1",
-      "name": "Plant",
-      "parts": [
-        { "shape": "cylinder", "radius": 14, "height": 35, "at": [0, 0, 0], "material": "porcelain", "name": "pot" },
-        {
-          "shape": "cylinder",
-          "radius": 18,
-          "height": 45,
-          "at": [0, 0, 35],
-          "material": "plant-green",
-          "name": "foliage"
-        }
-      ],
-      "position": [905, 200],
-      "room": "room-3"
-    },
-    {
       "id": "vanity-round-mirror-1",
       "name": "Vanity round mirror",
       "parts": [
@@ -873,6 +856,13 @@
       "template": "ceiling-light",
       "elevation": 250,
       "params": { "diameter": 30 }
+    },
+    {
+      "id": "work-plant",
+      "name": "Plant",
+      "position": [905, 205],
+      "template": "planter",
+      "params": { "width": 45, "depth": 45, "height": 55 }
     },
     {
       "id": "desk",

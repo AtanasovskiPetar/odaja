@@ -6,6 +6,7 @@ import serifItalic from "@fontsource/instrument-serif/files/instrument-serif-lat
 import serifRegular from "@fontsource/instrument-serif/files/instrument-serif-latin-400-normal.woff2?url";
 import { useOdaja, type ViewMode } from "../store";
 import { whenShadersReady } from "./render/ShaderGate";
+import { planCamera } from "./planCamera";
 
 export const viewport: { gl: THREE.WebGLRenderer | null; scene: THREE.Scene | null; camera: THREE.Camera | null } = {
   gl: null,
@@ -75,6 +76,12 @@ export async function renderView(view: ViewMode, maxWidth?: number, level?: stri
   const previous = state.viewMode;
   const previousLevel = state.level;
   const otherLevel = level !== undefined && level !== previousLevel;
+  // Switching the view or level re-frames the camera; the person's 3D view
+  // (where the camera is and what it looks at) is put back afterwards.
+  const { camera: before, controls } = planCamera;
+  const pose = previous === "3d" && (view !== previous || otherLevel) && before && controls
+    ? { camera: before, position: before.position.clone(), target: controls.target.clone() }
+    : null;
   if (otherLevel) state.setLevel(level);
   if (view !== previous) state.setViewMode(view);
   if (view !== previous || otherLevel) await frames(4);
@@ -98,6 +105,13 @@ export async function renderView(view: ViewMode, maxWidth?: number, level?: stri
   } finally {
     if (view !== previous) useOdaja.getState().setViewMode(previous);
     if (otherLevel) useOdaja.getState().setLevel(previousLevel);
+    if (pose) {
+      // After the camera rig has framed the restored view.
+      await frames(2);
+      pose.camera.position.copy(pose.position);
+      planCamera.controls?.target.copy(pose.target);
+      planCamera.controls?.update();
+    }
   }
 }
 
