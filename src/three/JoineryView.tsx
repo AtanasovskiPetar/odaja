@@ -53,7 +53,11 @@ function Ring({ x0, x1, y0, y1, f, z0, z1, material }: { x0: number; x1: number;
   );
 }
 
-function WindowModel({ o, wall, material, clip }: { o: Opening; wall: Wall; material: Mat; clip: number }) {
+// The window board outside: stone, under the frame, reaching out past the
+// wall's face and a little wider than the opening.
+const SILL = "#d9d5cc";
+
+function WindowModel({ o, wall, material, clip, outside }: { o: Opening; wall: Wall; material: Mat; clip: number; outside: -1 | 0 | 1 }) {
   const frameMat = material(o.frameMaterial ?? "#f4f4f2");
   const glass = material("glass");
   const handle = material("steel");
@@ -70,6 +74,10 @@ function WindowModel({ o, wall, material, clip }: { o: Opening; wall: Wall; mate
   const inner = { x0: x0 + f, x1: x1 - f, y0: y0 + f, y1: y1 - f };
   const sash = 5;
   const parts: ReactNode[] = [<Ring key="frame" x0={x0} x1={x1} y0={y0} y1={y1} f={f} z0={z0} z1={z1} material={frameMat} />];
+  if (outside !== 0 && o.sill > 5) {
+    const [a, b] = [outside * (depth / 2), outside * (wall.thickness / 2 + 4)];
+    parts.push(<Box key="sill" x0={x0 - 4} x1={x1 + 4} y0={o.sill - 4} y1={o.sill} z0={Math.min(a, b)} z1={Math.max(a, b)} material={material(SILL)} />);
+  }
 
   if (style === "fixed") {
     parts.push(<Glazing key="g" {...inner} z={0} panes={panes} frameMat={frameMat} glass={glass} />);
@@ -205,14 +213,15 @@ function DoorModel({ o, wall, material, clip }: { o: Opening; wall: Wall; materi
 }
 
 // All doors and windows of a wall. `clip` cuts them at a height (cut views).
-export function JoineryView({ wall, openings, clip }: { wall: Wall; openings: Opening[]; clip: number }) {
+// `outside`: which side of the wall is outdoors (windows get a sill there).
+export function JoineryView({ wall, openings, clip, outside = 0 }: { wall: Wall; openings: Opening[]; clip: number; outside?: -1 | 0 | 1 }) {
   const material = useMaterials();
   const angle = Math.atan2(wall.to[1] - wall.from[1], wall.to[0] - wall.from[0]);
   return (
     <group position={[M(wall.from[0]), 0, M(wall.from[1])]} rotation={[0, -angle, 0]}>
       {openings.map((o) =>
         o.type === "window" ? (
-          <WindowModel key={o.id} o={o} wall={wall} material={material} clip={clip} />
+          <WindowModel key={o.id} o={o} wall={wall} material={material} clip={clip} outside={outside} />
         ) : o.type === "door" ? (
           <DoorModel key={o.id} o={o} wall={wall} material={material} clip={clip} />
         ) : null,

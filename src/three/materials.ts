@@ -132,6 +132,9 @@ function makeMaterial(m: Material, name: string | undefined, transmission: boole
 
 // Returns a lookup from a material name (or an explicit #rrggbb colour) to a
 // shared three.js material, rebuilt when the project's materials change.
+// A material name that is a colour, "#rrggbb", rather than a named material.
+export const isColour = (name: string) => /^#[0-9a-fA-F]{6}$/.test(name);
+
 export function useMaterials() {
   const materials = useOdaja((s) => s.project?.materials);
   const plan = useOdaja((s) => s.viewMode === "plan");
@@ -141,7 +144,7 @@ export function useMaterials() {
     const suffix = `\0${transmission ? 1 : 0}\0${plan ? 1 : 0}`;
     return (name?: string, color?: string) => {
       // An explicit colour also works as the material name: "#aabbcc".
-      if (!color && name?.startsWith("#") && /^#[0-9a-fA-F]{6}$/.test(name)) color = name;
+      if (!color && name && isColour(name)) color = name;
       // Colour overrides must not alias materials with different roughness,
       // opacity, texture or name-derived fabric lobes.
       const key = `${name ?? ""}\0${color ?? ""}${suffix}`;

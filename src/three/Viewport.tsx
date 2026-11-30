@@ -34,6 +34,11 @@ import { WalkControls } from "./WalkControls";
 // Room around the flat in plan view for the dimension lines, in metres.
 const PLAN_MARGIN = 2.2;
 
+// The floor a home without a plot (a flat) stands on in 3D: it shows only
+// the shadows falling on it, over the light ground of the backdrop, so the
+// flat sits on something instead of floating.
+const SHADOW_FLOOR = new THREE.ShadowMaterial({ opacity: 0.22 });
+
 function CameraRig() {
   const viewMode = useOdaja((s) => s.viewMode);
   const presenting = useOdaja((s) => s.presenting);
@@ -234,7 +239,7 @@ export function Viewport() {
   const ground = useOdaja((s) => (s.wholeShell ? -M(levelById(s.wholeShell, s.level).elevation) : 0));
   const hasPlot = useOdaja((s) => Boolean(s.wholeShell?.plot));
   return (
-    <Canvas frameloop={walk || sunPlaying ? "always" : "demand"} shadows dpr={[1, 1.5]} onPointerMissed={() => {
+    <Canvas frameloop={walk || sunPlaying ? "always" : "demand"} shadows="percentage" dpr={[1, 1.5]} onPointerMissed={() => {
         if (performance.now() - gizmo.lastUsed < 300) return;
         if (useOdaja.getState().measuring) return;
         // In the shape editor a click on empty space clears the part selection.
@@ -243,13 +248,18 @@ export function Viewport() {
       }}>
       <ShadowUpdater />
       <ShaderGate />
-      <PerspectiveCamera makeDefault={!plan} fov={presenting ? 40 : 45} near={0.05} far={200} />
+      <PerspectiveCamera makeDefault={!plan} fov={presenting ? 40 : 45} near={0.05} far={2000} />
       <OrthographicCamera makeDefault={plan} near={0.1} far={200} />
       <Lights theme={theme} plan={plan} walk={walk} />
       <Environment />
       <AoEffect />
       {!presenting && !plan && !walk && !hasPlot && (
         <Grid args={[60, 60]} cellSize={0.1} sectionSize={1} cellColor={theme.gridCell} sectionColor={theme.gridSection} fadeDistance={40} position={[0, ground - 0.02, 0]} infiniteGrid />
+      )}
+      {!plan && !hasPlot && (
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, ground - 0.01, 0]} receiveShadow material={SHADOW_FLOOR}>
+          <planeGeometry args={[200, 200]} />
+        </mesh>
       )}
       <ShellView />
       {!presenting && <UnderlayView />}
