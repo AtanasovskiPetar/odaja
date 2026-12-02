@@ -11,6 +11,15 @@ const KEY_LINKS: Partial<Record<ProviderInfo["id"], string>> = {
   openrouter: "https://openrouter.ai/keys",
 };
 
+const SUBSCRIPTION_HINTS: Partial<Record<ProviderInfo["id"], string>> = {
+  "claude-code":
+    "Uses the Claude Code installed on this computer, signed in with your own Claude account; usage counts toward your plan. Only here, in the companion, and for your own use.",
+  antigravity:
+    "Uses the Antigravity CLI (agy) installed on this computer, signed in with your own Google account; usage counts toward your plan. Only here, in the companion.",
+  "codex-cli":
+    "Uses the OpenAI Codex CLI installed on this computer, signed in with your own ChatGPT subscription; usage counts toward your plan. Only here, in the companion.",
+};
+
 // A web page may only talk to a local model server that allows it (CORS).
 const LOCAL_HINTS: Partial<Record<ProviderInfo["id"], string>> = {
   ollama: /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(location.origin)
@@ -40,11 +49,8 @@ function ProviderRow({ provider, onSaved }: { provider: ProviderInfo; onSaved: (
         <span className={`dot ${provider.ready ? "ready" : ""}`} />
       </div>
       <div className="muted provider-status">{provider.status}</div>
-      {provider.kind === "subscription" && (
-        <p className="hint">
-          Uses the Claude Code installed on this computer, signed in with your own Claude account; usage counts toward your plan. Only here, in the companion, and for
-          your own use.
-        </p>
+      {provider.kind === "subscription" && SUBSCRIPTION_HINTS[provider.id] && (
+        <p className="hint">{SUBSCRIPTION_HINTS[provider.id]}</p>
       )}
       {provider.kind === "api-key" && (
         <div className="provider-field">

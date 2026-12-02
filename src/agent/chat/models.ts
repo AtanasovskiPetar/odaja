@@ -18,21 +18,33 @@ async function answers(url: string): Promise<boolean> {
 
 // Local servers count as set up only when they answer; a page can't tell
 // "not running" from "not allowing this site", so the status says both.
-// Claude Code runs on the companion (a web page can't start programs), so it's
-// offered only there.
-export async function claudeCode(): Promise<ProviderInfo | null> {
-  if (platform.kind !== "server") return null;
+// Subscription CLIs run on the companion (a web page can't start programs), so
+// they are offered only there.
+type CliStatusJson = { loggedIn: boolean; detail: string };
+
+const CLI_META: { id: "claude-code" | "antigravity" | "codex-cli"; name: string }[] = [
+  { id: "claude-code", name: "Claude Code (your subscription)" },
+  { id: "antigravity", name: "Antigravity (your Google account)" },
+  { id: "codex-cli", name: "Codex (your ChatGPT subscription)" },
+];
+
+export async function cliProviders(): Promise<ProviderInfo[]> {
+  if (platform.kind !== "server") return [];
   try {
-    const status = (await (await fetch("/api/claude-code/status")).json()) as { loggedIn: boolean; detail: string };
-    return { id: "claude-code", name: "Claude Code (your subscription)", kind: "subscription", ready: status.loggedIn, status: status.detail, defaultModel: "default" };
+    const statuses = (await (await fetch("/api/cli/status")).json()) as Partial<Record<ProviderId, CliStatusJson>>;
+    return CLI_META.flatMap(({ id, name }) => {
+      const s = statuses[id];
+      if (!s) return [];
+      return [{ id, name, kind: "subscription" as const, ready: s.loggedIn, status: s.detail, defaultModel: "default" }];
+    });
   } catch {
-    return null;
+    return [];
   }
 }
 
 export async function listProviders(settings: ChatSettings): Promise<ProviderInfo[]> {
-  const [cc, ollama, lmstudio] = await Promise.all([
-    claudeCode(),
+  const [clis, ollama, lmstudio] = await Promise.all([
+    cliProviders(),
     answers(`${baseUrl(settings, "ollama")}/api/tags`),
     answers(`${baseUrl(settings, "lmstudio")}/v1/models`),
   ]);
@@ -55,7 +67,7 @@ export async function listProviders(settings: ChatSettings): Promise<ProviderInf
     defaultModel: "",
   });
   return [
-    ...(cc ? [cc] : []),
+    ...clis,
     keyed("anthropic", "Anthropic API", "claude-opus-5-5"),
     keyed("openai", "OpenAI API", ""),
     keyed("google", "Google Gemini API", ""),
@@ -77,8 +89,8 @@ export function localServerHelp(provider: "ollama" | "lmstudio", url: string): s
   return `LM Studio's server didn't answer at ${url}. Start it in LM Studio's Developer tab and turn on "Enable CORS" in its settings. If the browser asks to access devices on your local network, allow it.`;
 }
 
-async function getJson(url: string, headers: Record<string, string> = {}) {
-  const res = await fetch(url, { headers, signal: AbortSignal.timeout(15000) });
+async function getJson(url: string, headers: Record<string, string> = {}, timeoutMs = 15000) {
+  const res = await fetch(url, { headers, signal: AbortSignal.timeout(timeoutMs) });
   if (!res.ok) throw new Error(`${res.status} ${(await res.text()).slice(0, 200)}`);
   return res.json();
 }
@@ -93,6 +105,17 @@ export async function listModels(provider: ProviderId, settings: ChatSettings): 
         { id: "opus", name: "Opus (latest)", vision: true, tools: true },
         { id: "sonnet", name: "Sonnet (latest)", vision: true, tools: true },
         { id: "haiku", name: "Haiku (latest)", vision: true, tools: true },
+      ];
+    case "antigravity": {
+      const list = (await getJson("/api/cli/antigravity/models", {}, 35000).catch(() => [])) as ModelInfo[];
+      return [{ id: "default", name: "Default (your Antigravity setting)", vision: true, tools: true }, ...list];
+    }
+    case "codex-cli":
+      return [
+        { id: "default", name: "Default (your Codex setting)", vision: true, tools: true },
+        { id: "gpt-5-codex", name: "GPT-5 Codex", vision: true, tools: true },
+        { id: "gpt-5", name: "GPT-5", vision: true, tools: true },
+        { id: "o3", name: "o3", vision: true, tools: true },
       ];
     case "anthropic": {
       if (!key) return [];

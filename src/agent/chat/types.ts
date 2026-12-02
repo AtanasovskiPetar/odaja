@@ -3,10 +3,17 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import type { ModelMessage } from "ai";
 
-// "claude-code" is the user's Claude subscription, through the companion only.
-export type ProviderId = "claude-code" | "anthropic" | "openai" | "google" | "openrouter" | "ollama" | "lmstudio";
+// Subscription CLI providers run through the companion only (a web page can't
+// start programs).
+export type CliProviderId = "claude-code" | "antigravity" | "codex-cli";
 
-export const PROVIDERS: ProviderId[] = ["claude-code", "anthropic", "openai", "google", "openrouter", "ollama", "lmstudio"];
+export type ProviderId = CliProviderId | "anthropic" | "openai" | "google" | "openrouter" | "ollama" | "lmstudio";
+
+export const PROVIDERS: ProviderId[] = ["claude-code", "antigravity", "codex-cli", "anthropic", "openai", "google", "openrouter", "ollama", "lmstudio"];
+
+export function isCliProviderId(id: string): id is CliProviderId {
+  return id === "claude-code" || id === "antigravity" || id === "codex-cli";
+}
 
 export interface ProviderInfo {
   id: ProviderId;
@@ -55,8 +62,9 @@ export interface Conversation {
     family?: string;
     anthropic?: Anthropic.Beta.BetaMessageParam[];
     aisdk?: ModelMessage[];
-    // Claude Code keeps the history itself; this continues its session.
+    // Subscription CLIs keep the history themselves; these continue their sessions.
     claudeCodeSession?: string;
+    cliSessions?: Partial<Record<CliProviderId, string>>;
   };
 }
 

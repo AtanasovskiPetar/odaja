@@ -16,7 +16,7 @@ import { localServerHelp } from "./models";
 import { explainLimit, patientFetch } from "./rateLimits";
 import { SYSTEM_PROMPT } from "./prompt";
 import { baseUrl, type ChatSettings } from "./settings";
-import type { AssistantItem, ChatEvent, Conversation, ImageInput, ProviderId } from "./types";
+import { isCliProviderId, type AssistantItem, type ChatEvent, type CliProviderId, type Conversation, type ImageInput, type ProviderId } from "./types";
 
 export interface RunContext {
   emit(event: ChatEvent): void;
@@ -74,13 +74,13 @@ function recorded(ctx: RunContext, rec: TurnRecorder): RunContext {
 export async function runTurn(conv: Conversation, input: UserInput, ctx: RunContext): Promise<{ items: AssistantItem[]; error?: Error }> {
   const rec = new TurnRecorder();
   const c: RunContext = { ...recorded(ctx, rec), fetch: patientFetch(conv.provider, ctx.signal, (message) => ctx.emit({ type: "status", message })) };
-  const family = conv.provider === "anthropic" ? "anthropic" : conv.provider === "claude-code" ? "claude-code" : "aisdk";
+  const family = conv.provider === "anthropic" ? "anthropic" : isCliProviderId(conv.provider) ? conv.provider : "aisdk";
   // Switching between kinds of connection: carry the conversation over as text.
   const earlier = conv.state.family && conv.state.family !== family ? transcript(conv.turns.slice(0, -1)) : "";
   if (conv.state.family !== family) conv.state = { family };
   try {
     if (family === "anthropic") await runAnthropic(conv, input, c, earlier);
-    else if (family === "claude-code") await runClaudeCode(conv, input, c, earlier);
+    else if (isCliProviderId(family)) await runCliAgent(family, conv, input, c, earlier);
     else await runAiSdk(conv, input, c, earlier);
     return { items: rec.items };
   } catch (err) {
@@ -192,27 +192,30 @@ async function runAnthropic(conv: Conversation, input: UserInput, ctx: RunContex
   ctx.emit({ type: "error", message: `Stopped after ${MAX_STEPS} steps.` });
 }
 
-// --- Claude Code (the user's subscription, through the companion) ---------
+// --- Subscription CLIs (through the companion) ----------------------------
 
-// The companion runs Claude Code and streams its events back (server/claudeCode.ts);
-// Odaja's tools reach the project through Claude Code's MCP connection.
-async function runClaudeCode(conv: Conversation, input: UserInput, ctx: RunContext, earlier: string) {
-  const stop = () => void fetch("/api/claude-code/stop", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chatId: conv.id }) });
+// The companion runs the user's installed CLI (Claude Code, Antigravity, or
+// Codex) and streams its events back (server/cliAgents.ts); Odaja's tools reach
+// the project through the CLI's MCP connection.
+async function runCliAgent(provider: CliProviderId, conv: Conversation, input: UserInput, ctx: RunContext, earlier: string) {
+  const stop = () => void fetch("/api/cli/stop", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chatId: conv.id }) });
   ctx.signal.addEventListener("abort", stop, { once: true });
+  const existingSession = conv.state.cliSessions?.[provider] ?? (provider === "claude-code" ? conv.state.claudeCodeSession : undefined);
   try {
-    const res = await fetch("/api/claude-code/turn", {
+    const res = await fetch("/api/cli/turn", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
+        provider,
         chatId: conv.id,
         model: conv.model,
-        session: conv.state.claudeCodeSession,
+        session: existingSession,
         text: withEarlier(input.text, earlier),
         images: input.images,
         photos: await ctx.photos(),
       }),
     });
-    if (!res.ok || !res.body) throw new Error((await res.json().catch(() => null))?.error ?? `Claude Code couldn't start (${res.status})`);
+    if (!res.ok || !res.body) throw new Error((await res.json().catch(() => null))?.error ?? `CLI couldn't start (${res.status})`);
     const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
     let buffer = "";
     for (;;) {
@@ -226,7 +229,10 @@ async function runClaudeCode(conv: Conversation, input: UserInput, ctx: RunConte
         if (!chunk.startsWith("data: ")) continue;
         const event = JSON.parse(chunk.slice(6)) as ChatEvent | { type: "done"; session?: string };
         if (event.type === "done") {
-          if (event.session) conv.state.claudeCodeSession = event.session;
+          if (event.session) {
+            conv.state.cliSessions = { ...conv.state.cliSessions, [provider]: event.session };
+            if (provider === "claude-code") conv.state.claudeCodeSession = event.session;
+          }
         } else if (!(ctx.signal.aborted && event.type === "error")) ctx.emit(event);
       }
     }

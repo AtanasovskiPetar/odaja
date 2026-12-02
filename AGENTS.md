@@ -82,17 +82,27 @@ the copy too. To change the sample itself, open it deliberately with
   - API keys and local server URLs live in the browser's IndexedDB for that
     site (`src/agent/chat/settings.ts`), never in homes or `.odaja` files.
     Conversations are saved with the home in `.odaja/chats/` (`platform.chats`).
-  - *Claude Code (your subscription)*, in the companion and dev only (a web page
-    can't start programs): the page asks the companion (`/api/claude-code/*`,
-    `server/claudeCode.ts`) to drive the user's own installed, signed-in
-    `claude` in headless stream-json mode with only Odaja's MCP tools
-    (`--tools "" --strict-mcp-config --allowedTools "mcp__odaja__*"
-    --permission-mode dontAsk`), with `ANTHROPIC_API_KEY`/`ANTHROPIC_AUTH_TOKEN`
-    removed so the subscription is used, and streams its events back. Odaja
-    never reads Claude credentials. `claude` is looked up on the login shell's
-    PATH (`server/env.ts`), or `ODAJA_CLAUDE`. The conversation keeps Claude
-    Code's session id to continue it; photos reach the photo tools through the
-    chat id the MCP server passes along. For personal use only.
+  - *Subscription CLIs* (in the companion and dev only; a web page can't start
+    programs): the page asks the companion (`/api/cli/*`, `server/cliAgents.ts`,
+    `server/claudeCode.ts`) to drive the user's own installed, signed-in CLI in
+    headless JSON-stream mode with Odaja's MCP tools, removing API keys from its
+    environment so the account/subscription sign-in is used, and streams its
+    events back. Odaja never reads credentials. Supported CLIs (looked up on the
+    login shell's PATH in `server/env.ts`, with env overrides):
+    - **Claude Code** (`claude`, `ODAJA_CLAUDE`): `--tools "" --strict-mcp-config
+      --allowedTools "mcp__odaja__*" --permission-mode dontAsk`, `ANTHROPIC_API_KEY`
+      and `ANTHROPIC_AUTH_TOKEN` removed.
+    - **Antigravity** (`agy`, `ODAJA_AGY`): Google account (individual or Google
+      AI plans), persistent `--input-format stream-json --output-format stream-json
+      --dangerously-skip-permissions --disable-slash-commands`, workspace
+      `.agents/mcp_config.json` + `AGENTS.md`, live models from `agy models`,
+      `GEMINI_API_KEY`/`GOOGLE_API_KEY` removed.
+    - **Codex CLI** (`codex`, `ODAJA_CODEX`): ChatGPT subscription, `codex exec --json`
+      (and `codex exec resume`), `--sandbox read-only`, MCP + `model_instructions_file`
+      passed via `-c`, `OPENAI_API_KEY` removed.
+    Conversations keep each CLI's session/thread id to continue it; photos reach
+    the photo tools through the chat id the MCP server passes along. For personal
+    use only.
 
 ## Security
 

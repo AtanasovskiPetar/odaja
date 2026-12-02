@@ -39,26 +39,32 @@ export function loadLoginShellPath(): Promise<void> {
 
 // The Claude Code command: ODAJA_CLAUDE if set, else `claude` from the (login
 // shell's) PATH.
-export async function claudeCommand(): Promise<string> {
+async function cliCommand(envVar: string, fallback: string): Promise<string> {
   await loadLoginShellPath();
-  const chosen = process.env.ODAJA_CLAUDE?.trim() || "claude";
+  const chosen = process.env[envVar]?.trim() || fallback;
   return chosen.replace(/^~(?=$|[/\\])/, os.homedir());
 }
 
-// The environment Claude Code runs in. API keys are removed so the user's
-// subscription is used (a key would take priority in headless mode), and the
-// user name is filled in if missing: Claude Code finds its sign-in in the
-// keychain by it.
-export function claudeEnv(): NodeJS.ProcessEnv {
+export const claudeCommand = () => cliCommand("ODAJA_CLAUDE", "claude");
+export const agyCommand = () => cliCommand("ODAJA_AGY", "agy");
+export const codexCommand = () => cliCommand("ODAJA_CODEX", "codex");
+
+function baseCliEnv(stripKeys: string[]): NodeJS.ProcessEnv {
   const env = { ...process.env };
-  delete env.ANTHROPIC_API_KEY;
-  delete env.ANTHROPIC_AUTH_TOKEN;
+  for (const key of stripKeys) delete env[key];
   if (!env.USER && process.platform !== "win32") {
     const user = userName();
     if (user) env.USER = env.LOGNAME = user;
   }
   return env;
 }
+
+// The environment each CLI runs in. API keys are removed so the user's
+// subscription/account sign-in is used (a key would take priority in headless
+// mode), and USER is filled in if missing for keychain lookups.
+export const claudeEnv = () => baseCliEnv(["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"]);
+export const agyEnv = () => baseCliEnv(["GEMINI_API_KEY", "GOOGLE_API_KEY"]);
+export const codexEnv = () => baseCliEnv(["OPENAI_API_KEY"]);
 
 // The login name even without USER in the environment (Bun then reports "unknown").
 function userName(): string | null {

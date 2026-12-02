@@ -6,6 +6,8 @@
 
 export const PROVIDER_NAMES: Record<string, string> = {
   "claude-code": "Claude Code",
+  antigravity: "Antigravity",
+  "codex-cli": "Codex",
   anthropic: "Anthropic",
   openai: "OpenAI",
   google: "Gemini",
