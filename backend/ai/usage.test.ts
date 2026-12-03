@@ -1,5 +1,5 @@
 // The Usage page and the admin view against a real Postgres (compose.yml, with
-// the schema pushed); skipped without TEST_DATABASE_URL. The admin routes are
+// migrated with `bun run db:migrate`); skipped without TEST_DATABASE_URL. The admin routes are
 // called through the app with a stand-in for sign-in.
 import { afterAll, describe, expect, test } from "bun:test";
 import { inArray } from "drizzle-orm";

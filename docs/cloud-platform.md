@@ -76,8 +76,8 @@ This document captures what has been built so far for Odaja's cloud platform, ho
 # 1. Start Postgres 19 + ferdzo/fs (:2600)
 docker compose up -d
 
-# 2. Push database schema (again after pulling schema changes)
-bun run db:push
+# 2. Bring the database up to date (the server also does this when it starts)
+bun run db:migrate
 
 # 3. Start Hono backend (:8787)
 bun run backend:dev
@@ -141,10 +141,15 @@ Built after phase 1 (phase 3 of [cloud-plan.md](cloud-plan.md)); on only when th
   - `POST /api/v1/admin/grant {email, credits, note}`: free credits by hand (a negative number takes back), with the admin's address in the ledger.
 - The queries are in `backend/ai/usage.ts`; `backend/ai/usage.test.ts` checks them and that a signed-out, ordinary or unconfirmed account gets nothing from the admin routes.
 
-**Running it locally**: as in §3, plus `ANTHROPIC_API_KEY` and `AI_MODELS` in `.env` (see `.env.example`), `bun run db:push` for the new tables. Tests: `bun test backend`; with `TEST_DATABASE_URL` and `TEST_S3_ENDPOINT` (compose.yml's Postgres and `ferdzo/fs`) also the credits under parallel spending, the tools on a home in storage, and whole replies with a scripted model. `ADMIN_EMAILS` in `.env` for the admin view.
+**Running it locally**: as in §3, plus `ANTHROPIC_API_KEY` and `AI_MODELS` in `.env` (see `.env.example`), `bun run db:migrate` for the new tables. Tests: `bun test backend`; with `TEST_DATABASE_URL` and `TEST_S3_ENDPOINT` (compose.yml's Postgres and `ferdzo/fs`) also the credits under parallel spending, the tools on a home in storage, and whole replies with a scripted model. `ADMIN_EMAILS` in `.env` for the admin view.
 
 ---
 
+## 5c. Phase 2, started locally: migrations and CI
+
+- **Migrations**: `backend/db/migrations/` holds the committed migrations, generated from `backend/db/schema.ts` with `bun run db:generate`. The server applies them when it starts (`backend/db/migrate.ts`, or `bun run db:migrate`; `DB_MIGRATE=false` leaves it to a deploy step), behind a Postgres advisory lock so servers starting together migrate once. A database made earlier with `db:push` is recorded at the first migration instead of migrated again.
+- **CI** (`.github/workflows/test.yml`): on pushes to `master` and `cloud` and on every pull request, typecheck, a check that the migrations match the schema, the migrations on a fresh Postgres, and every test with `TEST_DATABASE_URL` and `TEST_S3_ENDPOINT` set (Postgres and `ferdzo/fs` as service containers), so none of the backend tests are skipped.
+
 ## 6. Next
 
-See the phases in [cloud-plan.md](cloud-plan.md). Next is phase 0 (domain, host, licence, spikes, and the AI-cost measurements that set the model, credit rate and allowances), then phase 2 (deployed: secrets per environment, migrations instead of `db:push`, `LISTEN/NOTIFY`, one cleanup job and shared rate limits and credit holds for more than one server, an upload size limit). Then: sharing (viewer links, Make a copy), payments, remote MCP, teams. Real-time editing comes later, when people ask for it.
+See the phases in [cloud-plan.md](cloud-plan.md). Next is phase 0 (domain, host, licence, spikes, and the AI-cost measurements that set the model, credit rate and allowances), then phase 2 (deployed: secrets per environment, `LISTEN/NOTIFY`, one cleanup job and shared rate limits and credit holds for more than one server, an upload size limit). Then: sharing (viewer links, Make a copy), payments, remote MCP, teams. Real-time editing comes later, when people ask for it.

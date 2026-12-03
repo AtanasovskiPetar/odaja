@@ -1,4 +1,4 @@
-// Credits against a real Postgres (compose.yml, with the schema pushed):
+// Credits against a real Postgres (compose.yml, migrated with `bun run db:migrate`):
 //   TEST_DATABASE_URL=postgres://odaja:odaja_dev_password@localhost:5432/odaja bun test backend
 // Skipped without TEST_DATABASE_URL.
 import { afterAll, describe, expect, test } from "bun:test";

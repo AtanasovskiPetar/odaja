@@ -249,7 +249,7 @@ Each phase leaves the website and the companion working, ends with typecheck, te
 **2. Deployed**
 - Staging and production with separate data and secrets; the website on the new domain, built with `VITE_CLOUD_API_URL` (its CSP then allows the API and Turnstile by itself).
 - Secrets per environment: `BETTER_AUTH_SECRET` (the server refuses to start in production without its own), Turnstile keys, Resend, Google and GitHub apps.
-- Database migrations: development uses `bun run db:push`; staging and production apply generated migrations (`bun run db:generate`), checked in and run on deploy.
+- Database migrations: a change to `backend/db/schema.ts` comes with its migration (`bun run db:generate`), committed; the server applies them when it starts (one at a time across servers, through an advisory lock), and CI fails when the schema and the migrations differ.
 - Ready for more than one server process: change events through Postgres `LISTEN/NOTIFY` (today they're in memory, so tabs only hear saves made through the same process), and thinning versions and cleaning up unused content as a job that runs once (today each process runs it hourly). The AI's per-account rate limits and screenshot answers are in memory too, and a starting server gives back every credit hold (they belong to replies that were running in it); with several processes, the limits move to Postgres, screenshot answers reach the process running the reply, and holds are released per process.
 - An upload size limit on saving files (today only Bun's default), before the server is public.
 - GitHub Actions: test, then deploy to staging on pushes to `cloud` (to `master` once it's merged), to production on a release tag.
