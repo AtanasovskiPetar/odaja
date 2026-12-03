@@ -37,7 +37,7 @@ function lattice(x: number, y: number, seed: number): number {
 
 // Periodic lattice coordinates and smooth interpolation make both the height
 // and its derivatives continuous over the repeating unit.
-function noise(x: number, y: number, cellsX: number, cellsY: number, seed: number): number {
+export function noise(x: number, y: number, cellsX: number, cellsY: number, seed: number): number {
   const px = x * cellsX;
   const py = y * cellsY;
   const ix = Math.floor(px);

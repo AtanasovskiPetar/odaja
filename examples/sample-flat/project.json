@@ -2,6 +2,7 @@
   "version": 1,
   "name": "Sample flat",
   "units": "cm",
+  "site": { "latitude": 41.9981, "longitude": 21.4254, "north": 270 },
   "materials": {
     "wall": { "color": "#f1ede6", "roughness": 0.95 },
     "white": { "color": "#f7f7f5", "roughness": 0.5 },
@@ -14,6 +15,36 @@
     "porcelain": { "color": "#fbfbfb", "roughness": 0.15 },
     "tile-white": { "color": "#e9ecee", "roughness": 0.3 },
     "tile-grey": { "color": "#9fa4a8", "roughness": 0.5 },
-    "glass": { "color": "#bfe3f2", "roughness": 0.05, "opacity": 0.35 }
+    "glass": { "color": "#bfe3f2", "roughness": 0.05, "opacity": 0.35 },
+    "floor-oak": {
+      "color": "#c49a6c",
+      "roughness": 0.6,
+      "tile": { "size": [20, 120], "grout": 0.1, "groutColor": "#8a6a48", "pattern": "brick", "variation": 0.25 }
+    },
+    "floor-tile-grey": {
+      "color": "#b9bbbd",
+      "roughness": 0.5,
+      "tile": { "size": [60, 60], "grout": 0.3, "groutColor": "#8e9093", "variation": 0.1 }
+    },
+    "wall-tile-white": {
+      "color": "#eef0f1",
+      "roughness": 0.2,
+      "tile": { "size": [30, 60], "grout": 0.2, "groutColor": "#cfd2d4", "variation": 0.05 }
+    },
+    "fabric-mustard": { "color": "#d4a338", "roughness": 0.7 },
+    "fabric-charcoal": { "color": "#3a3b3d", "roughness": 0.85 },
+    "rug-light": { "color": "#dedad4", "roughness": 0.95 },
+    "wood-dark": { "color": "#252525", "roughness": 0.6 },
+    "rattan": { "color": "#b8976c", "roughness": 0.8 },
+    "plant-green": { "color": "#3c6e3b", "roughness": 0.8 },
+    "pattern-houndstooth": {
+      "color": "#e5e5e5",
+      "roughness": 0.8,
+      "tile": { "size": [1.5, 1.5], "grout": 0.8, "groutColor": "#222222", "pattern": "grid" }
+    },
+    "sofa-velvet-dark": { "color": "#323338", "roughness": 0.9 },
+    "sofa-seat-grey": { "color": "#5e5f64", "roughness": 0.9 },
+    "sofa-pillow-silver": { "color": "#b7b8bd", "roughness": 0.6 },
+    "wood-light": { "color": "#d2b48c", "roughness": 0.6 }
   }
 }

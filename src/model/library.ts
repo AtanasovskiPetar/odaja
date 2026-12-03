@@ -33,6 +33,8 @@ const BARK = "#6b4f3a";
 const LEAVES = "#5d8a3e";
 const LEAVES_DARK = "#4a7433";
 const NEEDLES = "#3d6638";
+const NEEDLES_LIGHT = "#4a7542";
+const LEAVES_LIGHT = "#6f9a48";
 const D = (def: number) => size("depth", "Depth", def);
 const H = (def: number) => size("height", "Height", def);
 const SHADE = "#ece4d6";
@@ -360,13 +362,25 @@ export const TEMPLATES: Template[] = [
     category: "Garden",
     params: [H(500), size("spread", "Crown width", 300)],
     build: ({ height, spread }) => {
+      // A trunk up into a crown of overlapping clumps (drawn as foliage).
       const r = Math.min(spread, height) / 2;
-      const crown = height - 2 * r;
+      const base = height - 2 * r;
+      const trunk = Math.max(6, spread / 25);
+      const clumps: [number, number, number, number][] = [
+        // [x, y, bottom, radius]
+        [0, 0, base + r * 0.2, r * 0.62],
+        ...[0, 1, 2, 3, 4].map((i): [number, number, number, number] => {
+          const a = (i * 72 + (i % 2 ? 20 : -10)) * (Math.PI / 180);
+          const k = 0.46 + (i % 3) * 0.04;
+          const rr = r * (0.46 + (i % 2) * 0.08);
+          return [Math.cos(a) * r * k, Math.sin(a) * r * k, base + r * (0.3 + (i % 3) * 0.18), rr];
+        }),
+        [r * 0.1, -r * 0.05, height - 2 * r * 0.46, r * 0.46],
+      ];
+      const greens = [LEAVES, LEAVES_DARK, LEAVES_LIGHT];
       return [
-        { name: "trunk", shape: "cylinder", radius: Math.max(6, spread / 25), height: crown + r, color: BARK },
-        { name: "crown", shape: "sphere", radius: r, at: [0, 0, crown], color: LEAVES },
-        { name: "crown-2", shape: "sphere", radius: r * 0.7, at: [r * 0.45, -r * 0.2, crown + r * 0.1], color: LEAVES_DARK },
-        { name: "crown-3", shape: "sphere", radius: r * 0.65, at: [-r * 0.4, r * 0.3, crown + r * 0.2], color: LEAVES_DARK },
+        { name: "trunk", shape: "cylinder", radius: trunk, height: base + r, color: BARK },
+        ...clumps.map(([x, y, z, radius], i) => ({ name: i ? `crown-${i + 1}` : "crown", shape: "sphere" as const, radius, at: [x, y, z] as [number, number, number], color: greens[i % 3] })),
       ];
     },
   },
@@ -376,11 +390,21 @@ export const TEMPLATES: Template[] = [
     category: "Garden",
     params: [H(400), size("spread", "Width", 160)],
     build: ({ height, spread }) => {
+      // A short trunk and a narrowing column of clumps (drawn as foliage),
+      // enough of them to overlap however tall the tree is for its width.
       const trunk = Math.min(60, height / 5);
-      const tier = (height - trunk) / 4;
+      const top = (spread / 2) * 0.28;
+      const first = trunk + spread / 2;
+      const last = height - top;
+      const n = Math.min(16, Math.max(6, Math.ceil((last - first) / (0.8 * top)) + 1));
+      const radius = (i: number) => (spread / 2) * (1 - (0.72 * i) / (n - 1));
       return [
-        { name: "trunk", shape: "cylinder", radius: Math.max(5, spread / 20), height: trunk + tier, color: BARK },
-        ...[1, 0.75, 0.5, 0.25].map((k, i) => ({ name: `tier-${i + 1}`, shape: "cylinder" as const, radius: (spread / 2) * k, height: tier, at: [0, 0, trunk + i * tier] as [number, number, number], color: NEEDLES })),
+        { name: "trunk", shape: "cylinder", radius: Math.max(5, spread / 20), height: trunk + radius(0), color: BARK },
+        ...Array.from({ length: n }, (_, i) => {
+          const r = radius(i);
+          const centre = first + ((last - first) * i) / (n - 1);
+          return { name: `crown-${i + 1}`, shape: "sphere" as const, radius: r, at: [0, 0, centre - r] as [number, number, number], color: i % 2 ? NEEDLES : NEEDLES_LIGHT };
+        }),
       ];
     },
   },

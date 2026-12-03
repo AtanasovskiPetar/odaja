@@ -2,70 +2,126 @@
   "version": 1,
   "wallHeight": 260,
   "walls": [
-    { "id": "wall-north", "from": [0, 0], "to": [900, 0], "thickness": 25 },
-    { "id": "wall-east", "from": [900, 0], "to": [900, 700], "thickness": 25 },
-    { "id": "wall-south", "from": [900, 700], "to": [0, 700], "thickness": 25 },
-    { "id": "wall-west", "from": [0, 700], "to": [0, 0], "thickness": 25 },
-    { "id": "wall-living-east", "from": [500, 0], "to": [500, 700], "thickness": 12 },
-    { "id": "wall-bedroom-south", "from": [500, 420], "to": [900, 420], "thickness": 12 },
-    { "id": "wall-bathroom-west", "from": [650, 420], "to": [650, 700], "thickness": 12 }
+    { "id": "wall-1", "from": [19.6, -2], "to": [934, -2], "thickness": 25 },
+    { "id": "wall-2", "from": [19.6, -2], "to": [19.6, 637.5], "thickness": 30 },
+    { "id": "wall-3", "from": [19.6, 637.5], "to": [924.5, 637.5], "thickness": 25 },
+    { "id": "wall-4", "from": [924.5, 282], "to": [924.5, 637.5], "thickness": 25 },
+    { "id": "wall-5", "from": [934, -2], "to": [934, 282], "thickness": 12 },
+    { "id": "wall-8", "from": [309, 290], "to": [726, 290], "thickness": 14 },
+    { "id": "wall-9", "from": [309, -2], "to": [309, 290], "thickness": 10 },
+    { "id": "wall-10", "from": [199, -2], "to": [199, 288], "thickness": 10 },
+    { "id": "wall-11", "from": [19.6, 262], "to": [199, 262], "thickness": 10 },
+    { "id": "wall-6", "from": [726, 282], "to": [934, 282], "thickness": 30 }
   ],
   "openings": [
     {
-      "id": "window-living",
-      "wall": "wall-north",
-      "type": "window",
-      "offset": 100,
-      "width": 180,
-      "height": 150,
-      "sill": 90
+      "id": "door-1",
+      "wall": "wall-10",
+      "type": "door",
+      "offset": 133,
+      "width": 70,
+      "height": 210,
+      "hinge": "start",
+      "style": "single",
+      "swing": "left"
     },
     {
-      "id": "window-bedroom",
-      "wall": "wall-north",
-      "type": "window",
-      "offset": 620,
-      "width": 160,
-      "height": 150,
-      "sill": 90
+      "id": "door-2",
+      "wall": "wall-9",
+      "type": "door",
+      "offset": 180,
+      "width": 80,
+      "height": 210,
+      "hinge": "start",
+      "style": "single"
     },
     {
-      "id": "window-living-west",
-      "wall": "wall-west",
-      "type": "window",
-      "offset": 310,
-      "width": 140,
-      "height": 150,
-      "sill": 90
+      "id": "door-5",
+      "wall": "wall-2",
+      "type": "door",
+      "offset": 318,
+      "width": 95,
+      "height": 210,
+      "hinge": "start",
+      "style": "single"
     },
     {
-      "id": "window-bathroom",
-      "wall": "wall-east",
+      "id": "door-balcony",
+      "wall": "wall-4",
       "type": "window",
-      "offset": 520,
-      "width": 60,
-      "height": 60,
-      "sill": 150
+      "offset": 30,
+      "width": 300,
+      "height": 230,
+      "sill": 0,
+      "style": "sliding",
+      "panes": [3, 1],
+      "frame": 6,
+      "frameMaterial": "black"
     },
-    { "id": "door-entrance", "wall": "wall-south", "type": "door", "offset": 290, "width": 90, "height": 210 },
-    { "id": "door-living", "wall": "wall-living-east", "type": "door", "offset": 520, "width": 80, "height": 210 },
-    { "id": "door-bedroom", "wall": "wall-bedroom-south", "type": "door", "offset": 30, "width": 80, "height": 210 },
-    { "id": "door-bathroom", "wall": "wall-bathroom-west", "type": "door", "offset": 120, "width": 70, "height": 210 }
+    {
+      "id": "door-bedroom-balcony",
+      "wall": "wall-5",
+      "type": "window",
+      "offset": 25,
+      "width": 230,
+      "height": 230,
+      "sill": 0,
+      "style": "sliding",
+      "panes": [2, 1],
+      "frame": 6,
+      "frameMaterial": "black"
+    }
   ],
   "rooms": [
     {
-      "id": "living",
-      "name": "Living room & kitchen",
-      "polygon": [[0, 0], [500, 0], [500, 700], [0, 700]],
-      "floor": "oak"
-    },
-    { "id": "bedroom", "name": "Bedroom", "polygon": [[500, 0], [900, 0], [900, 420], [500, 420]], "floor": "oak" },
-    { "id": "hall", "name": "Hall", "polygon": [[500, 420], [650, 420], [650, 700], [500, 700]], "floor": "tile-grey" },
-    {
       "id": "bathroom",
       "name": "Bathroom",
-      "polygon": [[650, 420], [900, 420], [900, 700], [650, 700]],
-      "floor": "tile-white"
+      "polygon": [[19.6, -2], [199, -2], [199, 262], [19.6, 262]],
+      "floor": "floor-tile-grey"
+    },
+    {
+      "id": "kitchen",
+      "name": "Kitchen",
+      "polygon": [[34.6, 430], [262, 430], [262, 625], [34.6, 625]],
+      "floor": "floor-tile-grey"
+    },
+    {
+      "id": "living",
+      "name": "Living & dining",
+      "polygon": [[262, 297], [912, 297], [912, 625], [262, 625]],
+      "floor": "floor-oak"
+    },
+    {
+      "id": "bedroom",
+      "name": "Bedroom & work space",
+      "polygon": [[309, -2], [934, -2], [934, 282], [726, 282], [726, 290], [309, 290]],
+      "floor": "floor-oak"
+    },
+    {
+      "id": "hall",
+      "name": "Hall",
+      "polygon": [
+        [204, 10.5],
+        [304, 10.5],
+        [304, 297],
+        [262, 297],
+        [262, 430],
+        [34.6, 430],
+        [34.6, 267],
+        [194, 267],
+        [194, 288],
+        [204, 288]
+      ],
+      "floor": "floor-oak"
+    }
+  ],
+  "areas": [
+    {
+      "id": "balcony",
+      "name": "Balcony",
+      "kind": "deck",
+      "polygon": [[941, -14], [1121, -14], [1121, 650], [941, 650]],
+      "height": 12
     }
   ]
 }

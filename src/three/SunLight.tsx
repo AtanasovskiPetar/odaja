@@ -1,6 +1,6 @@
 // The 3D lighting. Normally a fixed soft light; with the sunlight view on
 // (and a site set) the real sky for the chosen day and time: the sun's
-// direction, strength and colour, sharp shadows through the windows, a dimmer
+// direction, strength and colour, crisp shadows through the windows, a dimmer
 // room so the patches of sun stand out, and a sky that follows the time. After
 // sunset the moon takes over, by its phase; lamps add to either.
 import { useEffect, useMemo, useRef } from "react";
@@ -92,7 +92,9 @@ function Sun({ theme, walk, sky }: { theme: SceneTheme; walk: boolean; sky: Sky 
     invalidate();
   }, [center[0], center[1], center[2], invalidate]);
 
-  const background = skyColor(sky.sun.altitude, isDark());
+  const presenting = useOdaja((s) => s.presenting);
+  // Dimmed with the app's dark theme, except when presenting.
+  const background = skyColor(sky.sun.altitude, isDark() && !presenting);
   // A small fill from the sky (PMREM gives most of it), keeping deep
   // interiors readable. It fades with the daylight to the night's, which
   // the moon brightens; never black.
@@ -129,6 +131,9 @@ function Sun({ theme, walk, sky }: { theme: SceneTheme; walk: boolean; sky: Sky 
         shadow-mapSize={[4096, 4096]}
         shadow-bias={-0.0004}
         shadow-normalBias={0.02}
+        // The sun is half a degree wide: shadows soften away from what casts
+        // them. A small blur gives their edges that softness.
+        shadow-radius={3}
       >
         <orthographicCamera attach="shadow-camera" args={[-radius, radius, radius, -radius, 0.5, distance + radius * 2]} />
       </directionalLight>

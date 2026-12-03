@@ -138,7 +138,10 @@ nothing is looked up online.
 - **Wall**: `from` and `to` are the wall's **centreline** end points. `thickness`
   (default 12) is split evenly on both sides of it, so the inner face of a 25 cm
   outer wall at `y = 0` is at `y = 12.5`. Optional `height` (defaults to
-  `wallHeight`) and `material`.
+  `wallHeight`) and `material`. Where two walls meet at a square corner, the
+  one listed first runs on to the outside corner and the other stops against
+  it, so list a wall first when its material (wood boards, say) should wrap
+  the corner.
 - **Opening**: sits in the wall named by `wall`. `offset` is the distance along
   the wall from its `from` point to the opening's near edge. `type` is `door`,
   `window` or `opening`. `sill` is the height of the bottom edge (default 0).
@@ -240,7 +243,9 @@ wing.
 - `pitch`: the slope in degrees (default gable 35, hip 30, shed 15).
   `overhang`: how far the roof reaches past the outline, cm (default 40,
   flat 10). `thickness` (default 20, flat 30). `material` (default a tile
-  red; flat and shed roofs grey).
+  red; flat and shed roofs grey). A sloping roof in a plain colour is drawn
+  as clay tiles in that colour; a material with `tile` sets the tiles'
+  size and pattern. The 3D view adds fascias (dark on a dark roof, white on a light one), gutters and downpipes. Gable ends continue the wall below them, so a wall clad in boards carries the boards up into the gable.
 - `ridge` (gable): `x` or `y`, the direction the ridge runs (default: along
   the longer side). `downTo` (shed): `north`, `east`, `south` or `west`, the
   side it slopes down to (default `south`).
@@ -269,13 +274,16 @@ The land around the house is part of the shell too, on the first level
 ]
 ```
 
-- **Plot**: the boundary of the land, a polygon. Its ground is grass-coloured
-  unless it has a `material`. The house should stand inside it.
+- **Plot**: the boundary of the land, a polygon. Its ground is grass
+  unless it has a `material`. The house should stand inside it. The 3D view
+  draws fields around it out to the horizon, and a plinth along the foot of
+  the outside walls.
 - **Areas** are outdoor surfaces: `kind` is `lawn`, `paving` (terraces,
   paths, driveways), `gravel`, `deck`, `bed` (planting beds) or `water` (a
   pool or pond, drawn as water in a basin). `height` raises an area by that
-  many cm (a deck or terrace). `material` (a material name or `#rrggbb`)
-  overrides the kind's colour. Areas later in the list lie on top of earlier
+  many cm (a deck or terrace). With no `material`, each kind has its own
+  surface (grass, paving slabs, gravel, deck boards, soil); a material name
+  or `#rrggbb` replaces it. Areas later in the list lie on top of earlier
   ones, so a path can cross a lawn. Keep them out of the house's rooms.
 - **Fences** run straight from `from` to `to` (a fence around a garden is
   several fences). `style`: `slats` (180 cm), `panel` (boards, 180), `rail`
@@ -427,7 +435,7 @@ faces south (+y).** Then `rotation` behaves predictably.
 | `rotation` | Extra rotation of this part, degrees clockwise (default 0) |
 | `material` | A name from `project.json` materials |
 | `color` | `#rrggbb`, overrides the material's colour |
-| `name` | Optional label such as `top` or `leg-1` |
+| `name` | Optional label such as `top` or `leg-1`. A sphere named `crown…`, `bush…`, `leaves…`, `foliage…`, `canopy…` or `plant…` is drawn as foliage (leaves around a lumpy core) in its colour, for trees and plants |
 | `glow` | `true`: the part shines in the light's colour while the object's light is on (a lamp's shade or bulb) |
 
 ### Lights
@@ -444,12 +452,17 @@ object becomes a lamp with its own `light` (`{}` uses every default).
 
 | Field | Meaning |
 |---|---|
-| `type` | `point` shines all round (default); `spot` shines straight down in a cone |
+| `type` | `point` shines all round (default); `spot` shines in a cone towards `target`; `area` is a soft rectangular emitter (`RectAreaLight`) facing `target` |
 | `at` | `[x, y, z]` where the light sits, relative to the object's origin like a part's `at` (default: the middle, 80% of the way up) |
+| `target` | `spot` and `area`: `[x, y, z]` where the light aims, in local cm relative to the object's origin (default: 100 cm straight below `at`) |
+| `size` | `area` only: `[width, depth]` of the emitting rectangle in cm (default `[60, 60]`) |
 | `lumens` | Brightness as on the bulb's box (default 800; a 60 W bulb is about 800) |
 | `kelvin` | Colour temperature (default 2700): 2700 warm white, 3000 soft white, 4000 neutral, 6500 daylight |
 | `angle` | `spot` only: the beam's width in degrees (default 60) |
+| `penumbra` | `spot` only: beam edge softness `0..1` (default scales from `0.6` at `60°` to `0.92` for wide ceiling spots) |
 | `on` | `false` turns the lamp off (default true) |
+
+For multi-head fixtures (track lights, multi-spot ceiling bars, multi-bulb chandeliers), use `lights: [...]` (an array of light objects with the same fields) instead of `light`.
 
 Ceiling lights stand on their `elevation` like everything else: put a ceiling
 light's top at the ceiling with `elevation` = wall height − its height.

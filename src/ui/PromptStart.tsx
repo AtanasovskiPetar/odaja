@@ -133,12 +133,18 @@ export function PromptStart({ onStartWithoutAi }: { onStartWithoutAi: () => void
   const signInOpen = useCloudAuth((s) => s.signInWindow !== null);
   const fileInput = useRef<HTMLInputElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
-  // In the companion, "your own" can be your Claude Code subscription.
-  const [claudeCode, setClaudeCode] = useState(false);
+  // In the companion, "your own" can be a signed-in subscription CLI (Claude Code, Antigravity, Codex).
+  const [readyCli, setReadyCli] = useState<string | null>(null);
 
   useEffect(() => {
     void useCloudAi.getState().load();
-    void import("../agent/chat/models").then(({ claudeCode }) => claudeCode()).then((cc) => setClaudeCode(Boolean(cc?.ready)), () => {});
+    void import("../agent/chat/models")
+      .then(({ cliProviders }) => cliProviders())
+      .then((list) => {
+        const ready = list.filter((p) => p.ready);
+        if (ready.length === 1) setReadyCli(ready[0]!.name.replace(/\s*\(.*\)$/, ""));
+        else if (ready.length > 1) setReadyCli("your AI subscription");
+      }, () => {});
   }, []);
 
   const run = async (how: How, t = text, f = files.map((x) => x.file)) => {
@@ -296,7 +302,7 @@ export function PromptStart({ onStartWithoutAi }: { onStartWithoutAi: () => void
 
       <div className="mt-6 flex flex-wrap items-center gap-2 border-t border-line pt-4">
         <Button variant="ghost" size="sm" disabled={busy} onClick={() => void run("own-key")}>
-          {claudeCode ? "Use Claude Code or your own key" : "Use your own API key"}
+          {readyCli ? `Use ${readyCli} or your own key` : "Use your own API key"}
         </Button>
         <Button variant="ghost" size="sm" disabled={busy} onClick={onStartWithoutAi}>
           Start without AI

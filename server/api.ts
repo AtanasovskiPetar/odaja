@@ -19,7 +19,8 @@ import { belongsInFile, homeName, packHome, unpackHome } from "../src/model/home
 import { callTool, inputJsonSchema, TOOLS, type ToolContext } from "../src/agent/tools";
 import { folderFiles } from "./agentFiles";
 import { moveToTrash } from "./trash";
-import { chatPhotos, claudeCodeStatus, runClaudeCodeTurn, stopAllClaudeCode, stopClaudeCode } from "./claudeCode";
+import { chatPhotos, claudeCodeStatus } from "./claudeCode";
+import { agyModels, allCliStatuses, isCliProvider, runCliTurn, stopAllCliAgents, stopCliAgent } from "./cliAgents";
 import { setImageCodec } from "../src/agent/photos";
 import { jimpCodec } from "./imageCodec";
 
@@ -518,7 +519,7 @@ export async function createOdajaApi({ port }: { port: () => number }): Promise<
       docsWatcher?.close();
       for (const res of listeners) res.end();
       listeners.clear();
-      stopAllClaudeCode();
+      stopAllCliAgents();
     },
 
     async handle(req, res) {
@@ -635,17 +636,25 @@ export async function createOdajaApi({ port }: { port: () => number }): Promise<
             const { name, input, photos, chatId } = await json();
             return send(200, await callTool(String(name), input, toolsWith(photos, chatId)));
           }
-          // The chat's Claude Code connection (see server/claudeCode.ts).
+          // The chat's subscription CLI connections (see server/cliAgents.ts).
+          case "GET /cli/status":
+            return send(200, await allCliStatuses());
+          case "GET /cli/antigravity/models":
+            return send(200, await agyModels().catch(() => []));
           case "GET /claude-code/status":
             return send(200, await claudeCodeStatus());
+          case "POST /cli/stop":
           case "POST /claude-code/stop": {
             const { chatId } = await json();
-            stopClaudeCode(String(chatId));
+            stopCliAgent(String(chatId));
             return send(200, { ok: true });
           }
+          case "POST /cli/turn":
           case "POST /claude-code/turn": {
             requireProject();
             const body = await json();
+            const provider = route === "POST /claude-code/turn" ? "claude-code" : String(body.provider ?? "");
+            if (!isCliProvider(provider)) return send(400, { error: "unknown cli provider" });
             const chatId = String(body.chatId ?? "");
             if (!/^[a-z0-9-]+$/.test(chatId)) return send(400, { error: "bad chat id" });
             const images = (Array.isArray(body.images) ? body.images : []) as ImageInput[];
@@ -654,7 +663,8 @@ export async function createOdajaApi({ port }: { port: () => number }): Promise<
             res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", Connection: "keep-alive" });
             const write = (event: unknown) => res.write(`data: ${JSON.stringify(event)}\n\n`);
             try {
-              const session = await runClaudeCodeTurn(
+              const session = await runCliTurn(
+                provider,
                 { chatId, model: String(body.model ?? "default"), session: typeof body.session === "string" ? body.session : undefined, text: String(body.text ?? ""), images },
                 `http://localhost:${port()}`,
                 write,

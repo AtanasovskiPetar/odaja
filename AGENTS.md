@@ -87,17 +87,27 @@ the copy too. To change the sample itself, open it deliberately with
   - API keys and local server URLs live in the browser's IndexedDB for that
     site (`src/agent/chat/settings.ts`), never in homes or `.odaja` files.
     Conversations are saved with the home in `.odaja/chats/` (`platform.chats`).
-  - *Claude Code (your subscription)*, in the companion and dev only (a web page
-    can't start programs): the page asks the companion (`/api/claude-code/*`,
-    `server/claudeCode.ts`) to drive the user's own installed, signed-in
-    `claude` in headless stream-json mode with only Odaja's MCP tools
-    (`--tools "" --strict-mcp-config --allowedTools "mcp__odaja__*"
-    --permission-mode dontAsk`), with `ANTHROPIC_API_KEY`/`ANTHROPIC_AUTH_TOKEN`
-    removed so the subscription is used, and streams its events back. Odaja
-    never reads Claude credentials. `claude` is looked up on the login shell's
-    PATH (`server/env.ts`), or `ODAJA_CLAUDE`. The conversation keeps Claude
-    Code's session id to continue it; photos reach the photo tools through the
-    chat id the MCP server passes along. For personal use only.
+  - *Subscription CLIs* (in the companion and dev only; a web page can't start
+    programs): the page asks the companion (`/api/cli/*`, `server/cliAgents.ts`,
+    `server/claudeCode.ts`) to drive the user's own installed, signed-in CLI in
+    headless JSON-stream mode with Odaja's MCP tools, removing API keys from its
+    environment so the account/subscription sign-in is used, and streams its
+    events back. Odaja never reads credentials. Supported CLIs (looked up on the
+    login shell's PATH in `server/env.ts`, with env overrides):
+    - **Claude Code** (`claude`, `ODAJA_CLAUDE`): `--tools "" --strict-mcp-config
+      --allowedTools "mcp__odaja__*" --permission-mode dontAsk`, `ANTHROPIC_API_KEY`
+      and `ANTHROPIC_AUTH_TOKEN` removed.
+    - **Antigravity** (`agy`, `ODAJA_AGY`): Google account (individual or Google
+      AI plans), persistent `--input-format stream-json --output-format stream-json
+      --dangerously-skip-permissions --disable-slash-commands`, workspace
+      `.agents/mcp_config.json` + `AGENTS.md`, live models from `agy models`,
+      `GEMINI_API_KEY`/`GOOGLE_API_KEY` removed.
+    - **Codex CLI** (`codex`, `ODAJA_CODEX`): ChatGPT subscription, `codex exec --json`
+      (and `codex exec resume`), `--sandbox read-only`, MCP + `model_instructions_file`
+      passed via `-c`, `OPENAI_API_KEY` removed.
+    Conversations keep each CLI's session/thread id to continue it; photos reach
+    the photo tools through the chat id the MCP server passes along. For personal
+    use only.
   - *Odaja AI (credits)*, with a cloud server that has its own key
     (`backend/ai/`): the page sends the message and the conversation to
     `/api/v1/projects/:pid/ai/turn`; the server checks credits and limits, runs
@@ -135,8 +145,8 @@ there, or it's refused. The policy isn't applied in development.
 | `src/model/shellOps.ts` | Named shell edits (add walls/rooms/openings, move corners and walls, resize, delete). Tools only produce valid geometry. |
 | `src/model/attach.ts` | Snapping objects against walls and moving attached objects when walls move |
 | `src/model/rooms.ts` | Finding enclosed areas in the wall graph ("Make room") |
-| `src/model/site.ts`, `src/three/SiteView.tsx`, `src/ui/drawTools.ts` | The garden: plot, outdoor areas and fences (defaults per kind and style, fence stretches between gates, the edits, bounds of house and garden); drawn at the first level by `ShellView`. The Structure tools Area (A), Fence (F) and Plot (B); `drawTools.ts` holds the kind, style and roof type they draw |
-| `src/model/roofs.ts`, `src/three/RoofView.tsx` | Roofs (gable, hip, shed, flat) over a convex outline: each sloping side's face cut out with half-planes (height = pitch × distance to its eave), the overhang, gable ends; drawn on their level's walls, hidden with the roof button in 3D; with sloped ceilings the underside is lined and inside walls rise to it. The Structure tool Roof (O), with "Roof over this level's walls" |
+| `src/model/site.ts`, `src/three/SiteView.tsx`, `src/ui/drawTools.ts` | The garden: plot, outdoor areas and fences (defaults per kind and style, fence stretches between gates, the edits, bounds of house and garden); drawn at the first level by `ShellView`, with fields around the plot out to the horizon (fading into the haze set in `render/Environment.tsx`), surfaces from `render/groundMaps.ts` and hedges as foliage. The Structure tools Area (A), Fence (F) and Plot (B); `drawTools.ts` holds the kind, style and roof type they draw |
+| `src/model/roofs.ts`, `src/three/RoofView.tsx`, `src/three/render/roofTiles.ts` | Roofs (gable, hip, shed, flat) over a convex outline: each sloping side's face cut out with half-planes (height = pitch × distance to its eave), the overhang, gable ends; tiles in relief (UVs in metres along the eaves and up the slope), fascia, soffit, gutters and downpipes; drawn on their level's walls, hidden with the roof button in 3D; with sloped ceilings the underside is lined and inside walls rise to it. The Structure tool Roof (O), with "Roof over this level's walls" |
 | `src/model/polygonClip.ts` | Cutting polygons of any shape (Greiner–Hormann): floors open over stairs, ground and areas over pools, and overlap areas for checks |
 | `src/model/stairs.ts` | Stairs (straight, L, U, spiral): treads, footprint (the opening in the floor above), walking line, step sizes, balustrade edges, clipping openings to rooms, and the edits. Drawn by `ShellView` (steps, openings, balustrades) and `PlanOverlay`; `walk.ts` follows the treads and changes level halfway up or down |
 | `src/model/levels.ts`, `src/ui/LevelsSection.tsx` | Levels (storeys): a level's view of the shell and scene (only its walls, rooms and furniture), merging an edited view back, adding, changing, deleting and copying levels. The store's `shell`/`shellDoc`/`scene` are the open level's view (`wholeShell`/`wholeScene` are the files), so editing, snapping and checks work per level; the 3D view puts the open level at height 0 with the levels below under it. The sidebar's level list (PageUp/PageDown) |
@@ -151,7 +161,7 @@ there, or it's refused. The policy isn't applied in development.
 | `mcp/server.ts` | MCP server forwarding Odaja's tools to MCP clients |
 | `src/model/finishes.ts`, `src/model/finishOps.ts` | Finishes: face rectangles with openings cut out, wall sides facing a room, quantities; and the named edits |
 | `src/three/textures.ts` | Real-scale tile textures (patterns drawn on canvas, or photos) |
-| `src/three/JoineryView.tsx` | 3D doors and windows by type (frames, sashes, glazing bars, leaves) |
+| `src/three/JoineryView.tsx` | 3D doors and windows by type (frames, sashes, glazing bars, leaves, stone sills on the outside) |
 | `src/agent/photos.ts` | Image edits for photo tools (crop, perspective straightening, colour, seamless); edits stay in memory until saved. Decoding, resizing and JPEG encoding come from a codec: jimp on the server (`server/imageCodec.ts`), a canvas in the browser (`src/agent/canvasCodec.ts`; jimp's browser build is a stub) |
 | `src/ui/MaterialsDialog.tsx`, `src/ui/FinishesInspector.tsx` | Materials editor; finishes, joinery and quantities in the inspector |
 | `src/model/parts.ts`, `src/model/partOps.ts` | Part sizes and footprints for every shape; editing parts (add, duplicate, mirror, sit on top, snap) |
@@ -161,9 +171,10 @@ there, or it's refused. The policy isn't applied in development.
 | `src/three/WalkControls.tsx` | First-person controls (pointer-lock or drag look, W A S D, Q/E turn, Shift) |
 | `src/ui/WalkOverlay.tsx` | Picking a start on the plan, mini-map, controls hint, eye height |
 | `src/model/underlay.ts`, `src/three/UnderlayView.tsx`, `src/ui/UnderlayPanel.tsx`, `src/ui/planImage.ts` | Floor plan background: image ↔ plan maths and scale from one known length; the image under the plan view; the panel (scale, move, rotate, opacity); loading images and PDFs (first page) into `assets/plans/` |
-| `src/model/sun.ts`, `src/three/sky.ts`, `src/three/SunLight.tsx`, `src/ui/SunPanel.tsx`, `src/ui/sunState.ts` | Sunlight: the sun's and moon's positions and the moon's phase for a place and moment (standard low-precision formulas, offline), sunrise and sunset, light colour and sky, and how much daylight is left (`daylightLeft`: everything lit by the sky fades with it, so dusk has no jumps); `useSky()` shares them; the 3D lights (the real sun with sharp shadows fitted to the flat, after sunset the same light as the moon by its phase, an invisible shadow-only ceiling, glass that casts no shadow, a dimmer room and a sky that follows the time, with the moon in it); the panel (location and north, stored as `site` in project.json; day, time, play), the north arrow on the plan and the time slider in Walk. The chosen day and time aren't saved |
-| `src/three/LampLight.tsx`, `src/ui/lampState.ts`, `src/ui/lightEdit.ts` | Lamps (objects with a `light`): with the lamps on (the lamp button, not saved; any time of day) each lit lamp is a real point or spot light, brightness from lumens with physical falloff, colour from kelvin, glowing parts (`glow`); the 4 brightest lamps cast shadows (the same from any viewpoint; more would run out of GPU texture slots). They add to the sun or moon for the time, or to the plain light (`SunLight.tsx`). `lightEdit.ts` edits a lamp for the inspector and the 3D handle bar (switch, colour, brightness, also in Walk). Lamps cast no shadows themselves, so a shade doesn't block its own light |
-| `src/three/render/` | Realistic rendering (see its README): sky and environment light, guided ambient occlusion (`ao/`, patched into materials by `aoMaterial.ts`), physical materials, window fill lights (`WindowLight.tsx`, reaching about 8 m). `ShaderGate.tsx` draws the frame: shaders compile in the background and meshes appear once theirs are ready, the house shell first. Keep the light setup constant (the same number of lights, shadows on): a change recompiles every shader |
+| `src/model/sun.ts`, `src/three/sky.ts`, `src/three/SunLight.tsx`, `src/ui/SunPanel.tsx`, `src/ui/sunState.ts` | Sunlight: the sun's and moon's positions and the moon's phase for a place and moment (standard low-precision formulas, offline), sunrise and sunset, light colour and sky, and how much daylight is left (`daylightLeft`: everything lit by the sky fades with it, so dusk has no jumps); at dusk and dawn the camera's exposure opens up by up to 2 EV (`exposureFor` in `render/exposure.ts`) so façades stay readable and lit windows glow; `useSky()` shares them; the 3D lights (the real sun with crisp, slightly soft shadows fitted to the flat, after sunset the same light as the moon by its phase, an invisible shadow-only ceiling, glass that casts no shadow, a dimmer room and a sky that follows the time, with the moon in it); the panel (location and north, stored as `site` in project.json; day, time, play), the north arrow on the plan and the time slider in Walk. The chosen day and time aren't saved; Present shows the sky undimmed, whatever the app's theme |
+| `src/three/LampLight.tsx`, `src/ui/lampState.ts`, `src/ui/lightEdit.ts` | Lamps (objects with a `light`): with the lamps on (the lamp button, not saved; any time of day) each lit lamp is a real point or spot light, brightness from lumens with physical falloff, colour from kelvin, glowing parts (`glow`); the 4 brightest lamps cast shadows (the same from any viewpoint; more would run out of GPU texture slots). Lamps indoors on other levels than the open one give no light (it would come through the floor); garden lamps (outside every room) light from any level. They add to the sun or moon for the time, or to the plain light (`SunLight.tsx`). `lightEdit.ts` edits a lamp for the inspector and the 3D handle bar (switch, colour, brightness, also in Walk). Lamps cast no shadows themselves, so a shade doesn't block its own light |
+| `src/three/render/` | Realistic rendering (see its README): sky and environment light, guided ambient occlusion (`ao/`, patched into materials by `aoMaterial.ts`), physical materials, window fill lights (`WindowLight.tsx`, reaching about 8 m). A home without a plot (a flat) stands on a light floor that shows only its shadows (`SHADOW_FLOOR` in `Viewport.tsx`), over the backdrop's light ground. `ShaderGate.tsx` draws the frame: shaders compile in the background and meshes appear once theirs are ready, the house shell first. Keep the light setup constant (the same number of lights, shadows on): a change recompiles every shader |
+| `src/three/foliage.ts` | Foliage for trees, shrubs, hedges and plants: a lumpy core and cards of drawn leaves (alpha-cut, so outlines are ragged and shadows dappled), lit as the crown's surface. Template spheres named `crown…`, `bush…`, `leaves…`, `foliage…`, `canopy…` or `plant…` are drawn this way (`ObjectsView`) |
 | `src/three/capture.ts` | Viewport screenshots (plan view includes the dimension overlay) |
 | `src/ui/chat/` | Chat panel, model picker, connection settings |
 | `src/three/modelImport.ts` | Loading model files (GLB/glTF, FBX, OBJ+MTL, DAE, 3DS, USDZ/USD, 3MF, STL, PLY, WRL), units/up-axis/facing normalisation, simplification, GLB export |
