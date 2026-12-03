@@ -9,6 +9,7 @@ import { createUsage } from "../ai/usage";
 import { createCloudApp, type CloudAi } from "../app";
 import { createAuth, signInMethods, type AuthConfig, type OAuthApp } from "../auth";
 import { createDb } from "../db/index";
+import { runMigrations } from "../db/migrate";
 import { createMailer } from "../email";
 import { createHomeEvents } from "../events";
 import { collectGarbage, createHomes, thinVersions } from "../homes";
@@ -30,6 +31,14 @@ const corsOrigins = (env.CORS_ORIGIN ?? "http://localhost:5173")
   .map((s) => s.trim())
   .filter(Boolean);
 const oauth = (id?: string, secret?: string): OAuthApp | undefined => (id && secret ? { clientId: id, clientSecret: secret } : undefined);
+
+// Bring the database up to date before serving (DB_MIGRATE=false to run
+// `bun run db:migrate` as its own deploy step instead).
+if (env.DB_MIGRATE !== "false") {
+  const migrated = await runMigrations(databaseUrl);
+  if (migrated.adopted) console.log("[odaja-cloud] database made with db:push: recorded it at the first migration");
+  if (migrated.applied) console.log(`[odaja-cloud] ran ${migrated.applied} database migration${migrated.applied === 1 ? "" : "s"}`);
+}
 
 const db = createDb(databaseUrl);
 const blobs = createS3BlobStore({

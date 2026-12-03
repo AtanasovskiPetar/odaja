@@ -26,10 +26,11 @@ bun run package:server                         # build/odaja: the companion as o
 bun run release [macos-arm64 …]                # the same for every platform, in release/
 bun run typecheck
 bun run format-project <dir>                   # reformat a project's JSON the way the app saves it
-docker compose up -d && bun run db:push        # the cloud server's Postgres and S3 (see docs/cloud-platform.md)
+docker compose up -d && bun run db:migrate     # the cloud server's Postgres and S3 (see docs/cloud-platform.md)
 bun run backend:dev                            # the cloud server (:8787); VITE_CLOUD_API_URL in .env makes the app offer signing in
 bun test backend                               # the cloud server's tests (TEST_DATABASE_URL, TEST_S3_ENDPOINT: also those on Postgres and S3)
 bun run credits:grant <email> <credits>        # give an account credits for Odaja's AI
+bun run db:generate                            # after changing backend/db/schema.ts: a new migration to commit
 ```
 
 In development the app runs at http://localhost:5173; `bun run start` serves the

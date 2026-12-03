@@ -1,0 +1,62 @@
+# Typecheck and tests on every push and pull request, with the cloud server's
+# tests against a real Postgres and S3 (the same images as compose.yml).
+# The credentials below are throwaway values for these containers only.
+name: Tests
+
+on:
+  push:
+    branches: [master, cloud]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:19-alpine
+        env:
+          POSTGRES_USER: odaja
+          POSTGRES_PASSWORD: odaja_ci_password
+          POSTGRES_DB: odaja
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U odaja -d odaja"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+      fs:
+        image: ghcr.io/ferdzo/fs:latest
+        env:
+          FS_ROOT_USER: odaja_access_key
+          FS_ROOT_PASSWORD: odaja_secret_key
+        ports: ["2600:2600"]
+        options: >-
+          --health-cmd "wget -q -O /dev/null http://127.0.0.1:2600/healthz || exit 1"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      DATABASE_URL: postgres://odaja:odaja_ci_password@localhost:5432/odaja
+      TEST_DATABASE_URL: postgres://odaja:odaja_ci_password@localhost:5432/odaja
+      TEST_S3_ENDPOINT: http://localhost:2600
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      # The committed migrations must match schema.ts: generating again
+      # must find nothing new.
+      - name: Migrations match the schema
+        if: hashFiles('backend/db/migrations/meta/_journal.json') != ''
+        run: |
+          bun run db:generate
+          git diff --exit-code -- backend/db/migrations || { echo "::error::schema.ts changed without a migration: run bun run db:generate and commit it"; exit 1; }
+          test -z "$(git status --porcelain -- backend/db/migrations)" || { git status --porcelain -- backend/db/migrations; echo "::error::schema.ts changed without a migration: run bun run db:generate and commit it"; exit 1; }
+      - name: Migrate the database
+        if: hashFiles('backend/db/migrate.ts') != ''
+        run: bun run db:migrate
+      - run: bun test

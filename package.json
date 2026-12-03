@@ -10,6 +10,7 @@
     "start": "bun server/main.ts",
     "backend:dev": "bun --watch backend/entries/bun.ts",
     "backend:start": "bun backend/entries/bun.ts",
+    "db:migrate": "bun backend/db/migrate.ts",
     "db:push": "drizzle-kit push",
     "db:generate": "drizzle-kit generate",
     "credits:grant": "bun backend/scripts/grant-credits.ts",
