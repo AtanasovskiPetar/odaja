@@ -3,10 +3,16 @@
 import { execFile, execFileSync } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
+import { embeddedApp } from "./appFiles";
 
 // Modules inside a `bun build --compile` binary live in Bun's virtual file
-// system (/$bunfs/… on macOS and Linux, B:\~BUN\… on Windows).
-export const isCompiled = import.meta.url.includes("$bunfs") || import.meta.url.includes("~BUN");
+// system (/$bunfs/… on macOS and Linux, B:\~BUN\… on Windows), but the Windows
+// build's import.meta.url carries neither marker, and a packaged program that
+// takes itself for a checkout looks for Bun and never opens the browser. The
+// embedded files are the surer sign: scripts/package-server.ts puts them in
+// place before server/main.ts is imported. The file system check stays for the
+// older packaging, which embeds nothing.
+export const isCompiled = embeddedApp() !== undefined || import.meta.url.includes("$bunfs") || import.meta.url.includes("~BUN");
 
 // Programs started from the Dock or Finder get a bare PATH (/usr/bin:/bin:…),
 // not the one your terminal has, so `claude` (and the node it runs on) wouldn't
